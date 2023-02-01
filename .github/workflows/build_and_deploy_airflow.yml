@@ -25,16 +25,18 @@ jobs:
       - id: 'create-dirs'
         name: Create /build dir and move non-DAG content there
         shell: sh
-        run: mkdir ${{ env.TMP_CLONE_PATH }} && mv ${{ env.TMP_CLONE_PATH }}/airflow_utils ${{ env.BUILD_DIR_PATH }}/airflow_utils && touch ${{ env.BUILD_DIR_PATH }}/__init__.py
+        run: mkdir ${{ env.BUILD_DIR_PATH }} && mv ${{ env.TMP_CLONE_PATH }}/airflow_utils ${{ env.BUILD_DIR_PATH }}/airflow_utils && touch ${{ env.BUILD_DIR_PATH }}/__init__.py
       - id: 'expand-dags'
         name: Expand DAG dirs into env dirs in /build. Replace DAG names in config files according to env
         shell: sh
         run: python ${{ env.TMP_CLONE_PATH }}/build_and_deploy_tools/build_dags_folder.py --env=${{ env.BRANCH_NAME }} --src=${{ env.TMP_CLONE_PATH }}/dags --dest=${{ env.TMP_CLONE_PATH }}/dags_copy
       - id: 'auth'
+        name: 'Authenticate against GCP'
         uses: 'google-github-actions/auth@v1'
         with:
           service_account: 'serviceAccount:airflow-github-deploy-workflow@quine-ml-data.iam.gserviceaccount.com'
-      - id: 'upload-folder'
+      - id: 'upload-dir'
+        name: 'Upload build dir to GCS bucket'
         uses: 'google-github-actions/upload-cloud-storage@v1'
         with:
           path: 'build'
