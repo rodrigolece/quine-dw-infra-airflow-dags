@@ -1,0 +1,48 @@
+name: Airflow Deploy
+run-name: ${{ github.actor }} is deploying Airflow execution flows 🚀
+on:
+  push:
+    paths:
+      - airflow/env_build_tests/**
+    branches:
+      - separate-environments
+    env:
+      BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
+      BUILD_DIR_PATH: build
+      TMP_CLONE_PATH: tmp_airflow
+jobs:
+  build:
+    runs-on: ubuntu-latest
+      - steps:
+        - name: Check-out repository
+         uses: actions/checkout@v3
+         with:
+           repository: quine-sh/dw-infra-airflow-dags
+           token: ${{ secrets.GITHUB_TOKEN }}
+           path: ${{ env.TMP_CLONE_PATH }}
+       - name: Create /build dir and move non-DAG content there
+         shell: mkdir ${{ env.TMP_CLONE_PATH }} && \
+         mv ${{ env.TMP_CLONE_PATH }}/airflow_utils ${{ env.BUILD_DIR_PATH }}/airflow_utils && \
+         touch ${{ env.BUILD_DIR_PATH }}/__init__.py
+       - name: Expand DAG dirs into env dirs in /build. Replace DAG names in config files according to env
+         shell: sh
+         run: python ${{ env.TMP_CLONE_PATH }}/build_and_deploy_tools/build_dags_folder.py \
+         --env=${{ env.BRANCH_NAME }} \
+         --src=${{ env.TMP_CLONE_PATH }}/dags \
+         --dest=${{ env.TMP_CLONE_PATH }}/dags_copy
+  deploy:
+    needs: build
+    permissions:
+      contents: 'read'
+      id-token: 'write'
+    steps:
+    - id: 'auth'
+      uses: 'google-github-actions/auth@v1'
+      with:
+        service_account: 'serviceAccount:airflow-github-deploy-workflow@quine-ml-data.iam.gserviceaccount.com'
+    - id: 'upload-folder'
+      uses: 'google-github-actions/upload-cloud-storage@v1'
+      with:
+        path: 'build'
+        destination: 'delete_me_github_tests'
+        parent: false # uploads to bucket root (omits "airflow" dir from path)
