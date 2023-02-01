@@ -35,6 +35,7 @@ jobs:
         uses: 'google-github-actions/auth@v1'
         with:
           service_account: 'serviceAccount:airflow-github-deploy-workflow@quine-ml-data.iam.gserviceaccount.com'
+          credentials_json: ${{ secrets.GCP_AIRFLOW_BUCKET_ACCESS_KEY }}
       - id: 'upload-dir'
         name: 'Upload build dir to GCS bucket'
         uses: 'google-github-actions/upload-cloud-storage@v1'
