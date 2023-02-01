@@ -13,7 +13,7 @@ on:
       TMP_CLONE_PATH: tmp_airflow
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: 'ubuntu-latest'
       steps:
         - id: 'checkout-repo'
           name: Check-out repository
