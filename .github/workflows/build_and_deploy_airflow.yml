@@ -4,14 +4,16 @@ on:
   push:
 #    paths:
 #      - airflow/env_build_tests/**
-    branches:  [ dev, prod ]
+    branches:
+      - dev
+      - prod
+jobs:
+  build:
+    runs-on: 'ubuntu-latest'
     env:
       BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
       BUILD_DIR_PATH: build
       TMP_CLONE_PATH: tmp_airflow
-jobs:
-  build:
-    runs-on: 'ubuntu-latest'
     steps:
       - id: 'checkout-repo'
         name: Check-out repository
