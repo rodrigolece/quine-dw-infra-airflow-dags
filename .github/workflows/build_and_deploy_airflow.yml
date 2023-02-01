@@ -2,8 +2,8 @@ name: Airflow Deploy
 run-name: ${{ github.actor }} is deploying Airflow execution flows 🚀
 on:
   push:
-    paths:
-      - airflow/env_build_tests/**
+#    paths:
+#      - airflow/env_build_tests/**
     branches:
       - dev
       - prod
