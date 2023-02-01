@@ -29,7 +29,7 @@ jobs:
       - id: 'expand-dags'
         name: Expand DAG dirs into env dirs in /build. Replace DAG names in config files according to env
         shell: sh
-        run: python ${{ env.TMP_CLONE_PATH }}/build_and_deploy_tools/build_dags_folder.py --env=${{ env.BRANCH_NAME }} --src=${{ env.TMP_CLONE_PATH }}/dags --dest=${{ env.TMP_CLONE_PATH }}/dags_copy
+        run: python ${{ env.TMP_CLONE_PATH }}/build_and_deploy_tools/build_dags_dir.py --env=${{ env.BRANCH_NAME }} --src=${{ env.TMP_CLONE_PATH }}/dags --dest=${{ env.TMP_CLONE_PATH }}/dags_copy
       - id: 'auth'
         name: 'Authenticate against GCP'
         uses: 'google-github-actions/auth@v1'

@@ -19,7 +19,6 @@ def check_file_is_dag_config(filename: str):
 
 def get_dag_dir_data(files: List[str]):
     has_dag_config = False
-    dag_file_name = ""
     for file in files:
         filename = os.path.basename(file)
         if check_file_is_dag_config(filename):
@@ -27,10 +26,7 @@ def get_dag_dir_data(files: List[str]):
             if len(files) > 3:
                 raise ValueError("Error while expanding DAG. More than one .py file in directory containing "
                                  "DAG config.")
-    return [
-        has_dag_config,
-        dag_file_name,
-    ]
+    return has_dag_config
 
 
 def recursive_overwrite(src: str, dest: str, current_dir_has_dag_config: bool, current_env: str):
@@ -38,7 +34,7 @@ def recursive_overwrite(src: str, dest: str, current_dir_has_dag_config: bool, c
         if not os.path.isdir(dest):
             os.makedirs(dest)
         files = os.listdir(src)
-        [has_dag_config] = get_dag_dir_data(files)
+        has_dag_config = get_dag_dir_data(files)
         for f in files:
             recursive_overwrite(os.path.join(src, f),
                                 os.path.join(dest, f),
