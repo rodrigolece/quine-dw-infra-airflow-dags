@@ -24,7 +24,8 @@ jobs:
            path: ${{ env.TMP_CLONE_PATH }}
       - id: 'create-dirs'
         name: Create /build dir and move non-DAG content there
-        shell: mkdir ${{ env.TMP_CLONE_PATH }} && mv ${{ env.TMP_CLONE_PATH }}/airflow_utils ${{ env.BUILD_DIR_PATH }}/airflow_utils && touch ${{ env.BUILD_DIR_PATH }}/__init__.py
+        shell: sh
+        run: mkdir ${{ env.TMP_CLONE_PATH }} && mv ${{ env.TMP_CLONE_PATH }}/airflow_utils ${{ env.BUILD_DIR_PATH }}/airflow_utils && touch ${{ env.BUILD_DIR_PATH }}/__init__.py
       - id: 'expand-dags'
         name: Expand DAG dirs into env dirs in /build. Replace DAG names in config files according to env
         shell: sh
