@@ -4,9 +4,7 @@ on:
   push:
 #    paths:
 #      - airflow/env_build_tests/**
-    branches:
-      - dev
-      - prod
+    branches:  [ dev, prod ]
     env:
       BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
       BUILD_DIR_PATH: build
