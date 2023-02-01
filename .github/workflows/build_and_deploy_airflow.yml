@@ -5,7 +5,8 @@ on:
     paths:
       - airflow/env_build_tests/**
     branches:
-      - separate-environments
+      - dev
+      - prod
     env:
       BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
       BUILD_DIR_PATH: build
@@ -13,10 +14,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-      - steps:
-        - name: Check-out repository
-         uses: actions/checkout@v3
-         with:
+      steps:
+      - name: Check-out repository
+        uses: actions/checkout@v3
+        with:
            repository: quine-sh/dw-infra-airflow-dags
            token: ${{ secrets.GITHUB_TOKEN }}
            path: ${{ env.TMP_CLONE_PATH }}
