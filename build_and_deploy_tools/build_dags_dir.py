@@ -57,6 +57,7 @@ def recursive_overwrite(src: str, dest: str, current_dir_has_dag_config: bool, c
     if os.path.isdir(src):
         if not os.path.isdir(dest):
             os.makedirs(dest)
+            os.mknod(os.path.join(dest, "__init__.py"))
         files = os.listdir(src)
         has_dag_config = get_dag_dir_data(files)
         for f in files:
