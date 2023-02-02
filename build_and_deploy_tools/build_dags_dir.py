@@ -31,7 +31,7 @@ def adapt_dag_config_to_env(dag_file_path: str, current_env: str):
     """
     with open(dag_file_path) as f:
         both_envs_doc = yaml.safe_load(f)
-    env_doc = both_envs_doc[current_env]
+    env_doc = both_envs_doc["envs"][current_env]
     env_doc["dag_name"] = f'env_{current_env}_{both_envs_doc["dag_name"]}'
     with open(dag_file_path, "w") as f:
         yaml.dump(env_doc, f)
