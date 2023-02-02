@@ -1,5 +1,3 @@
-import datetime
-
 # from airflow_utils import CR_PSK
 
 # from airflow.providers.http.operators.http import SimpleHttpOperator
