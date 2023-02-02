@@ -5,16 +5,40 @@ import argparse
 from typing import List
 
 
-def change_dag_name_in_config_according_to_env(dag_file_path: str, current_env: str):
+def adapt_dag_config_to_env(dag_file_path: str, current_env: str):
+    """
+    Adds a env_{current_env}_ prefix to dag_name
+    Keeps the config definition corresponding to env
+
+    E.g.
+    # both_envs_doc:
+    dag_name: "test_1_separate_config"
+    envs:
+      dev:
+        some_value: "value_for_dev"
+      prod:
+        some_value: "value_for_prod"
+
+    # when run on dev, it gets turned into
+    dag_name: "env_dev_test_1_separate_config"
+    envs:
+      some_value: "value_for_dev"
+
+
+    :param dag_file_path:
+    :param current_env:
+    :return:
+    """
     with open(dag_file_path) as f:
-        doc = yaml.safe_load(f)
-    doc["dag_name"] = f'env_{current_env}_{doc["dag_name"]}'
+        both_envs_doc = yaml.safe_load(f)
+    env_doc = both_envs_doc[current_env]
+    env_doc["dag_name"] = f'env_{current_env}_{both_envs_doc["dag_name"]}'
     with open(dag_file_path, "w") as f:
-        yaml.dump(doc, f)
+        yaml.dump(env_doc, f)
 
 
 def check_file_is_dag_config(filename: str):
-    return filename == "dag_config.yml" or filename == "dag_config.yaml"
+    return filename == "dag_config.yml"
 
 
 def get_dag_dir_data(files: List[str]):
@@ -50,7 +74,7 @@ def recursive_overwrite(src: str, dest: str, current_dir_has_dag_config: bool, c
             dest = os.path.join(dag_folder_for_current_env, filename)
             shutil.copyfile(src, dest)
             if check_file_is_dag_config(filename):
-                change_dag_name_in_config_according_to_env(dest, current_env)
+                adapt_dag_config_to_env(dest, current_env)
 
         else:
             shutil.copyfile(src, dest)

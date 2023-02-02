@@ -28,9 +28,14 @@ def get_table_num_rows(dataset: str, table_name: str):
 
 # =======================================================================================
 
+
+config = get_dag_config(__file__)
+
+
 with airflow.DAG(
-    get_dag_config(os.path.join(os.path.dirname(os.path.abspath(__file__)), "dag_config.yml"))["dag_name"],
+    config["dag_name"],
     "catchup=False",
+    is_paused_upon_creation=config["is_paused_upon_creation"],
     start_date=datetime.datetime(2022, 1, 1),
     schedule_interval=None,
     max_active_runs=1,
