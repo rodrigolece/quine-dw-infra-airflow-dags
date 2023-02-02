@@ -41,5 +41,5 @@ jobs:
         uses: 'google-github-actions/upload-cloud-storage@v1'
         with:
           path: 'build'
-          destination: 'delete_me_github_tests'
+          destination: 'us-west1-airflow-us-west1-ad2f5a64-bucket'
           parent: false # uploads to bucket root (omits "airflow" dir from path)
