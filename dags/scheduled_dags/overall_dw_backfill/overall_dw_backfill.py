@@ -22,8 +22,6 @@ RETRIES = 1
 RETRY_DELAY = datetime.timedelta(minutes=10)
 SKIPPED_AS_SUCCESS = False
 
-DAG_NAME_RECLES = "recles_flow"
-
 
 # ============================ MISC OPERATIONS ==========================================
 
@@ -37,7 +35,7 @@ def get_recles_run_id(**context):
 
     conf = context["dag_run"].conf or {}
     skip_tasks = conf.get("skip_tasks", [])
-    recles_is_skipped = f"recles.{DAG_NAME_RECLES}" in skip_tasks
+    recles_is_skipped = f"recles.{config['dag_name_recles']}" in skip_tasks
 
     if recles_is_skipped:
         assert "skipped_recles_run_id" in conf
@@ -64,7 +62,7 @@ def run_sql_delete_internal(table_name: str, not_found_ok: Optional[bool] = Fals
         endpoint="/delete-internal-table",
         method="GET",
         data={"psk": CR_PSK, "table_name": table_name, "not_found_ok": not_found_ok},
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
     )
 
 
@@ -76,7 +74,7 @@ def run_sql_update(dataset: str, query_name: str, num_days_prior: Optional[int] 
         endpoint="/",
         method="GET",
         data={"psk": CR_PSK, "dataset": dataset, "query": query_name, "num_days_prior": num_days_prior},
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
     )
 
 
@@ -88,7 +86,7 @@ def run_sql_insert(dataset: str, query_name: str):
         endpoint="/insert",
         method="GET",
         data={"psk": CR_PSK, "dataset": dataset, "query": query_name},
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
     )
 
 
@@ -100,7 +98,7 @@ def run_sql_rename(dataset: str, table_name: str, new_name: str):
         endpoint="/rename-table",
         method="GET",
         data={"psk": CR_PSK, "dataset": dataset, "table_name": table_name, "new_name": new_name},
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
     )
 
 
@@ -117,7 +115,7 @@ def load_data_gcs_to_bq(bucket_name: str, destination_table: str):
             "path_prefix": "{{ task_instance.xcom_pull(task_ids='recles.recles_run_id') }}",
             "destination_table": destination_table,
         },
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
         check_response_callable=lambda res: "success" in res.lower(),
     )
 
@@ -125,10 +123,11 @@ def load_data_gcs_to_bq(bucket_name: str, destination_table: str):
 # =======================================================================================
 
 with airflow.DAG(
-    "overall_dw_backfill",
-    "catchup=True",  # fill in any missing runs -- important for scheduler downtime
-    start_date=datetime.datetime(year=2023, month=1, day=12),
-    schedule_interval="0 8 * * 2,3,4,5,6,7",
+    config["dag_name"],
+    f"catchup={config['dag_catchup']}",
+    is_paused_upon_creation=config["dag_is_paused_upon_creation"],
+    start_date=datetime.datetime(2022, 2, 21),
+    schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
     default_args={
         "owner": OWNER,
@@ -140,15 +139,15 @@ with airflow.DAG(
 ) as dag:
 
     run_dag_gql_user = trigger_dagrun.TriggerDagRunOperator(
-        task_id="subtask_gql_user_emails",
-        trigger_dag_id="subtask_gql_user_emails",
+        task_id=config["dag_name_gql_user_emails"],
+        trigger_dag_id=config["dag_name_gql_user_emails"],
         wait_for_completion=True,
         poke_interval=60 * 5,
         retries=1,
     )
     run_dag_topics = trigger_dagrun.TriggerDagRunOperator(
-        task_id="subtask_topic_inference",
-        trigger_dag_id="subtask_topic_inference",
+        task_id=config["dag_name_topic_inference"],
+        trigger_dag_id=config["dag_name_topic_inference"],
         wait_for_completion=True,
         poke_interval=60 * 5,
         retries=1,
@@ -158,8 +157,8 @@ with airflow.DAG(
     with TaskGroup(group_id="recles") as taskg:
 
         run_dag_recles = trigger_dagrun.TriggerDagRunOperator(
-            task_id=DAG_NAME_RECLES,
-            trigger_dag_id=DAG_NAME_RECLES,
+            task_id=config["dag_name_recles"],
+            trigger_dag_id=config["dag_name_recles"],
             trigger_run_id="{{ task_instance.xcom_pull(task_ids='recles.recles_run_id') }}",
             wait_for_completion=True,
             poke_interval=60 * 5,
@@ -178,7 +177,7 @@ with airflow.DAG(
         (
             run_sql_delete_internal("commits_ingestion", not_found_ok=True)
             >> run_sql_delete_internal("commits_ingestion_pruned", not_found_ok=True)
-            >> load_data_gcs_to_bq("recles", "_internal.commits_ingestion")
+            >> load_data_gcs_to_bq(config["recles_bucket_name"], "_internal.commits_ingestion")
             >> run_sql_update("_internal", "commits_ingestion_pruned")
             >> run_sql_insert("scraper", "github_commits")
             >> run_sql_delete_internal("commits_repo_sha_current", not_found_ok=False)  # from commits_ingestion_pr

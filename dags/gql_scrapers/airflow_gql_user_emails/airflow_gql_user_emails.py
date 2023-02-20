@@ -23,7 +23,7 @@ URL_CLOUD_RUN_K8S = "https://dw-kube-administrator-zxnkewquuq-uw.a.run.app"
 
 NODES_NUMBER = 1
 PODS_NUMBER = 8
-PODS_IMAGE_VERSION = "latest"
+PODS_IMAGE_VERSION = config["pods_image_version"]
 
 
 # ============================ HTTP --> BQ SQL OPERATIONS ===============================
@@ -37,7 +37,7 @@ def run_sql_delete_internal(table_name: str, not_found_ok: Optional[bool] = Fals
         endpoint="/delete-internal-table",
         method="GET",
         data={"psk": CR_PSK, "table_name": table_name, "not_found_ok": not_found_ok},
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
     )
 
 
@@ -54,7 +54,7 @@ def run_sql_script(dataset: str, query_name: str, num_days_prior: Optional[int] 
             "query": query_name,
             "num_days_prior": num_days_prior,
         },
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
     )
 
 
@@ -66,7 +66,7 @@ def get_table_num_rows(dataset: str, table_name: str):
         endpoint="/num-table-rows",
         method="GET",
         data={"psk": CR_PSK, "dataset": dataset, "table_name": table_name},
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
     )
 
 
@@ -83,7 +83,7 @@ def resize_pool(direction: str, pool_name: str, to_size: int):
         endpoint=f"/resize-node-pool/{pool_name}",
         method="GET",
         data={"psk": CR_PSK, "num_nodes": to_size},
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
 
@@ -95,7 +95,7 @@ def populate_gql_queue(topic_id: str, source_table: str, num_repos: int):
         endpoint=f"/populate-paginated-repos-queue/gql-scraper/{topic_id}",
         method="GET",
         data={"psk": CR_PSK, "source_table": source_table, "num_repos": num_repos},
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
 
@@ -124,15 +124,16 @@ def await_queue_exhaustion(subscription_id: str, poke_interval: int, empty_for: 
         response_check=check_queue_is_empty,
         poke_interval=poke_interval * 60,
         mode="reschedule",
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
 
 # =======================================================================================
 
 with airflow.DAG(
-    "subtask_gql_user_emails",
+    config["dag_name"],
     "catchup=False",
+    is_paused_upon_creation=config["dag_is_paused_upon_creation"],
     max_active_runs=1,
     schedule_interval=None,
     default_args={
@@ -162,11 +163,11 @@ with airflow.DAG(
             "num_pods": PODS_NUMBER,
             "image_label": PODS_IMAGE_VERSION,
         },
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
     await_gql_user_queue_exhaustion = await_queue_exhaustion(
-        subscription_id="gql-user-ids-sub",
+        subscription_id=config["queue_subscription_id"],
         poke_interval=5,
         empty_for=4,
         task_id="await_gql_user_queue_finish",
@@ -174,7 +175,7 @@ with airflow.DAG(
     )
 
     populate_gql_user_emails_queue = populate_gql_queue(
-        "gql-user-ids",
+        config["queue_topic_id"],
         "_internal.source_gql_github_user_emails",
         num_repos=data_gql_user_source_nrows,
     )
@@ -186,14 +187,14 @@ with airflow.DAG(
         endpoint="/gql-scraper-replicaset/delete/gql_user_emails",
         method="GET",
         data={"psk": CR_PSK},
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
     # TASK SCHEDULE GRAPH
     (
         run_sql_delete_internal("source_gql_github_user_emails", not_found_ok=False)
         >> run_sql_script("_internal", "source_gql_github_user_emails")
-        >> resize_pool("up", "pool-gql-scrapers2", to_size=NODES_NUMBER)
+        >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER)
         >> make_sleep_task(num_seconds=30)
         >> get_table_num_rows("_internal", "source_gql_github_user_emails")
         >> populate_gql_user_emails_queue
@@ -201,5 +202,5 @@ with airflow.DAG(
         >> make_sleep_task(num_seconds=300)  # can take a few minutes for the monitoring service to notice messages
         >> await_gql_user_queue_exhaustion
         >> task_delete_rs_gql_user_emails
-        >> resize_pool("down", "pool-gql-scrapers2", to_size=0)
+        >> resize_pool("down", config["node_pool"], to_size=0)
     )

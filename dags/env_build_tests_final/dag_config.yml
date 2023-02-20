@@ -9,6 +9,6 @@
 dag_name: "test_1_separate_config"
 envs:
   dev:
-    is_paused_upon_creation: False
+    dag_is_paused_upon_creation: False
   prod:
-    is_paused_upon_creation: True
+    dag_is_paused_upon_creation: True

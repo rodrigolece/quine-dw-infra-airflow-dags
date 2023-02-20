@@ -34,17 +34,17 @@ def run_sql_update(dataset: str, query_name: str, num_days_prior: Optional[int] 
             "query": query_name,
             "num_days_prior": num_days_prior,
         },
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
     )
 
 
 # =======================================================================================
 
 with airflow.DAG(
-    "subtask_serving_prod_daily_update",
+    config["dag_name"],
     "catchup=True",
-    start_date=datetime.datetime(2023, 2, 17),
-    schedule_interval="0 6 * * *",
+    start_date=datetime.datetime(2023, 2, 21),
+    schedule_interval=config["dag_schedule_interval"],
     default_args={
         "owner": OWNER,
         "retries": RETRIES,

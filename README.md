@@ -75,7 +75,7 @@ E.g. to skip the GHA update, and to use an existing `_internal.source_recles` ta
 Alternatively if one wishes to skip RECLES, supply the following, where the `skipped_recles_run_id` should be given as the last RECLES run whose data you want to pick up instead. (If you have no such previous run, you can't really skip RECLES.)
 ```json
 {
-  "skip_tasks": ["gha_data_update", "recles.recles_flow", "gha_data_update"],
+  "skip_tasks": ["gha_data_update", "recles.subtask_recles", "gha_data_update"],
   "skipped_recles_run_id": "manual__2022-10-27T09:00:33.967661+00:00"
 }
 ```

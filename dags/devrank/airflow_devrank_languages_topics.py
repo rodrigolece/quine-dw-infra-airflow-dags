@@ -35,7 +35,7 @@ def run_sql_update(dataset: str, query_name: str, num_days_prior: Optional[int] 
             "query": query_name,
             "num_days_prior": num_days_prior,
         },
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
     )
 
 
@@ -53,7 +53,7 @@ def run_sql_update(dataset: str, query_name: str, num_days_prior: Optional[int] 
 #             "repos_table": filter_repos_table,
 #             "bucket_name": input_bucket_name,
 #         },
-#         headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+#         headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
 #     )
 
 
@@ -70,7 +70,7 @@ def resize_pool(direction: str, pool_name: str, to_size: int):
         endpoint=f"/resize-node-pool/{pool_name}",
         method="GET",
         data={"psk": CR_PSK, "num_nodes": to_size},
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
 
@@ -79,7 +79,7 @@ def resize_pool(direction: str, pool_name: str, to_size: int):
 with airflow.DAG(
     config["dag_name"],
     "catchup=False",
-    is_paused_upon_creation=config["is_paused_upon_creation"],
+    is_paused_upon_creation=config["dag_is_paused_upon_creation"],
     start_date=datetime.datetime(2022, 1, 1),
     schedule_interval=None,
     default_args={
@@ -103,7 +103,7 @@ with airflow.DAG(
             "num_pods": PODS_NUMBER,
             "image_label": config["pods_image_version"],
         },
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
     task_delete_rs = SimpleHttpOperator(
         task_id="cr_k8s_delete_devrank_languages_topics_replicaset",
@@ -112,7 +112,7 @@ with airflow.DAG(
         endpoint="/devrank-job-replicaset/delete/devrank_language_topics",
         method="GET",
         data={"psk": CR_PSK},
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
     (

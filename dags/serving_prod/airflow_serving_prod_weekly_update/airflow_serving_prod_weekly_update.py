@@ -40,7 +40,7 @@ def run_sql_update(dataset: str, query_name: str, num_days_prior: Optional[int] 
 # =======================================================================================
 
 with airflow.DAG(
-    "subtask_serving_prod_weekly_update",
+    config["dag_name"],
     "catchup=False",
     start_date=datetime.datetime(2022, 1, 1),
     schedule_interval=None,

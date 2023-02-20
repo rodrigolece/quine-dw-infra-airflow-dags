@@ -17,10 +17,6 @@ RETRIES = 1
 RETRY_DELAY = datetime.timedelta(minutes=10)
 SKIPPED_AS_SUCCESS = False
 
-DAG_NAME_RECLES = "recles_flow"
-
-
-auth_token_header = headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
 _IX_SLEEP_TASKS = 0
 
 
@@ -32,7 +28,7 @@ def delete_job(recles_job_type):
         endpoint=f"/recles-job/delete/{recles_job_type}",
         method="GET",
         data={"psk": CR_PSK},
-        headers=auth_token_header,
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
 
@@ -46,14 +42,15 @@ def make_sleep_task(num_seconds: int):
 # =======================================================================================
 
 with airflow.DAG(
-    "kill_long_recles_jobs",
+    config["dag_name"],
     "catchup=False",
-    start_date=datetime.datetime(year=2022, month=12, day=22),
+    is_paused_upon_creation=config["dag_is_paused_upon_creation"],
+    start_date=datetime.datetime(year=2023, month=2, day=21),
     # Should be coupled with recles' run schedule (see overall_dw_backfill and overall_dw_update)
     # The idea is to not have recles jobs run for more than 4 hrs
     # We have a delete-job step in recles too, at startup, to make sure that recles is never blocked,
     # should this dag fail/be skipped, etc
-    schedule_interval="0 12 * * 1,2,3,4,5,6,7",
+    schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
     default_args={
         "owner": OWNER,
@@ -63,9 +60,8 @@ with airflow.DAG(
         "trigger_rule": "none_failed",
     },
 ) as dag:
-
     (
         make_sleep_task(90)  # just so we have time to scramble/cancel if erroneously called
-        >> delete_job("recles_small_repos_job")
-        >> delete_job("recles_large_repos_job")
+        >> delete_job(config["recles_small_job_name"])
+        >> delete_job(config["recles_large_job_name"])
     )

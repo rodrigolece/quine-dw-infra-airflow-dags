@@ -43,7 +43,7 @@ def run_sql_script(dataset: str, query_name: str, num_days_prior: Optional[int] 
             "query": query_name,
             "num_days_prior": num_days_prior,
         },
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
     )
 
 
@@ -62,7 +62,7 @@ def export_dw_table(dataset: str, table_name: str, data_format: str, compression
             "data_format": data_format,
             "compression": compression,
         },
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
     )
 
 
@@ -79,7 +79,7 @@ def resize_pool(direction: str, pool_name: str, to_size: int):
         endpoint=f"/resize-node-pool/{pool_name}",
         method="GET",
         data={"psk": CR_PSK, "num_nodes": to_size},
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
 
@@ -93,12 +93,12 @@ def populate_es_transform_queue(topic_id: str, path_source: str, path_sink: str,
         method="GET",
         data={
             "psk": CR_PSK,
-            "bucket_source": "elasticsearch_ingestion",
+            "bucket_source": config["queue_bucket_source"],
             "path_source": path_source,
             "path_sink": path_sink,
             "integer_fields": ",".join(integer_fields),
         },
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
 
@@ -127,7 +127,7 @@ def await_queue_exhaustion(subscription_id: str, poke_interval: int, empty_for: 
         response_check=check_queue_is_empty,
         poke_interval=poke_interval * 60,
         mode="reschedule",
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
 
@@ -147,7 +147,7 @@ def populate_repo_transform_queue(action, u_id=None):
     """
     u_id = action if u_id is None else u_id
     return populate_es_transform_queue(
-        "env-prod-elasticsearch-preproc",
+        config["queue_topic_id"],
         RAW_BUCKET(action=action),
         PROC_BUCKET(action=action),
         integer_fields=REPO_FIELDS_INT,
@@ -163,10 +163,11 @@ def branch_if_reingestion(**context):
 
 
 with airflow.DAG(
-    "elastic_repo_update",
-    "catchup=True",
-    start_date=datetime.datetime(2023, 2, 10),
-    schedule_interval="0 8 * * 1,2,3,4,5,6,7",
+    config["dag_name"],
+    f"catchup={config['dag_catchup']}",
+    is_paused_upon_creation=config["dag_is_paused_upon_creation"],
+    start_date=datetime.datetime(2023, 2, 20),
+    schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
     default_args={
         "owner": OWNER,
@@ -191,7 +192,7 @@ with airflow.DAG(
             "num_pods": PODS_NUMBER,
             "image_label": config["pods_image_version"],
         },
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
     task_delete_rs_es_transform = SimpleHttpOperator(
@@ -201,11 +202,11 @@ with airflow.DAG(
         endpoint="/es-transform-replicaset/delete",
         method="GET",
         data={"psk": CR_PSK},
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
     await_es_transform_queue_exhaustion = await_queue_exhaustion(
-        subscription_id="env-prod-elasticsearch-preproc-sub",
+        subscription_id=config["queue_sub_id"],
         poke_interval=4,
         empty_for=3,
         task_id="await_es_transform_queue_finish",
@@ -216,7 +217,7 @@ with airflow.DAG(
     # TASK SCHEDULE GRAPH
     (
         run_sql_script("_internal", "es_index_repo_dump")
-        >> resize_pool("up", "pool-es-transform", to_size=1)
+        >> resize_pool("up", config["node_pool"], to_size=1)
         >> branch_instance
     )
 
@@ -250,5 +251,5 @@ with airflow.DAG(
         >> make_sleep_task(num_seconds=300)  # can take a few minutes for the monitoring service to notice messages
         >> await_es_transform_queue_exhaustion
         >> task_delete_rs_es_transform
-        >> resize_pool("down", "pool-es-transform", to_size=0)
+        >> resize_pool("down", config["node_pool"], to_size=0)
     )

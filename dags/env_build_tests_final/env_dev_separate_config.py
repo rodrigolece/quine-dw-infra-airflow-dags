@@ -36,7 +36,7 @@ config = get_dag_config(__file__)
 with airflow.DAG(
     config["dag_name"],
     "catchup=False",
-    is_paused_upon_creation=config["is_paused_upon_creation"],
+    is_paused_upon_creation=config["dag_is_paused_upon_creation"],
     start_date=datetime.datetime(2022, 1, 1),
     schedule_interval=None,
     max_active_runs=1,
