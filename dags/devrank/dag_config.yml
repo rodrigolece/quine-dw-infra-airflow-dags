@@ -1,0 +1,23 @@
+# All dag configs, e.g. name, schedule cron string, etc. should be placed in this file
+# The dag name as a key is *mandatory* and is used in an intermediary build step in GH actions
+# Each entry will result in GCS having two deployed version prefixed by "env_{env_name}_".
+
+# Example: given a "my_dag" entry in this file, GH actions will build "env_dev_my_dag" and "env_prod_my_dag", according
+# to the branch it runs on
+# in the Airflow GCS bucket
+
+dag_name: "subtask_devrank_job"
+envs:
+  dev:
+    is_paused_upon_creation: True
+    cloudrun_dw_admin_http_conn_id: env_dev_cloudrun_k8s
+    cloudrun_dw_sql_http_conn_id: env_dev_cloudrun_dw_sql
+    dw_admin_token_key_name: env_dev_dw_admin_token
+    node_pool: "env-dev-pool-devrank-ssd-large"
+    pods_image_version: latest
+  prod:
+    is_paused_upon_creation: True
+    cloudrun_dw_admin_http_conn_id: env_prod_cloudrun_k8s
+    dw_admin_token_key_name: env_prod_dw_admin_token
+    node_pool: "env-prod-pool-devrank-ssd-large"
+    pods_image_version: latest
