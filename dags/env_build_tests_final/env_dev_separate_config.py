@@ -24,7 +24,7 @@ def get_table_num_rows(dataset: str, table_name: str):
         endpoint="/num-table-rows",
         method="GET",
         data={"psk": CR_PSK, "dataset": dataset, "table_name": table_name},
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
 # =======================================================================================

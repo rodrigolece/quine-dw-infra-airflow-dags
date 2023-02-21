@@ -10,7 +10,7 @@ dag_name: "kill_long_recles_jobs"
 envs:
   dev:
     dag_is_paused_upon_creation: True
-    dag_schedule_interval: None
+    dag_schedule_interval: null
     recles_small_job_name: "env-dev-recles-small"
     recles_large_job_name: "env-dev-recles-large"
     cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
