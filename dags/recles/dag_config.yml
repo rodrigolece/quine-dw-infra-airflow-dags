@@ -9,6 +9,7 @@
 dag_name: "subtask_recles"
 envs:
   dev:
+    dag_is_paused_upon_creation: True
     cloudrun_dw_admin_http_conn_id: env_dev_cloudrun_dw_admin
     cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
@@ -21,6 +22,7 @@ envs:
     main_queue_name_topic_id: "env-dev-recles-main-queue"
     main_queue_repos_per_message: 25
   prod:
+    dag_is_paused_upon_creation: True
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"

@@ -177,7 +177,7 @@ with airflow.DAG(
         (
             run_sql_delete_internal("commits_ingestion", not_found_ok=True)
             >> run_sql_delete_internal("commits_ingestion_pruned", not_found_ok=True)
-            >> load_data_gcs_to_bq(config["recles_bucket_name"], "_internal.commits_ingestion")
+            >> load_data_gcs_to_bq(config["recles_output_bucket"], "_internal.commits_ingestion")
             >> run_sql_update("_internal", "commits_ingestion_pruned")
             >> run_sql_insert("scraper", "github_commits")
             >> run_sql_delete_internal("commits_repo_sha_current", not_found_ok=False)  # from commits_ingestion_pr

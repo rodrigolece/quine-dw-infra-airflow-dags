@@ -167,7 +167,7 @@ with airflow.DAG(
     )
 
     await_gql_user_queue_exhaustion = await_queue_exhaustion(
-        subscription_id=config["queue_subscription_id"],
+        subscription_id=config["queue_sub_id"],
         poke_interval=5,
         empty_for=4,
         task_id="await_gql_user_queue_finish",

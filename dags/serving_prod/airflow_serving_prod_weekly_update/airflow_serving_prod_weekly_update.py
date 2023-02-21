@@ -33,7 +33,7 @@ def run_sql_update(dataset: str, query_name: str, num_days_prior: Optional[int] 
             "query": query_name,
             "num_days_prior": num_days_prior,
         },
-        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
     )
 
 
