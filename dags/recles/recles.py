@@ -150,7 +150,7 @@ def create_recles_job(job_type: str, airflow_run_id: str, num_pods: int):
     if job_type not in recles_job_type_name_map.keys():
         raise ValueError(f"Can't create recles job. Invalid job_type '{job_type}'")
     return SimpleHttpOperator(
-        task_id=f"cloudrun_k8s_create_recles_{job_type}_job",
+        task_id=f"cloudrun_dw_admin_create_recles_{job_type}_job",
         doc_md=f"Start a {job_type} recles scraper job in the DW Kubernetes cluster",
         http_conn_id=config["cloudrun_dw_admin_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
         endpoint=f"/recles-job/create/{recles_job_type_name_map[job_type]}",

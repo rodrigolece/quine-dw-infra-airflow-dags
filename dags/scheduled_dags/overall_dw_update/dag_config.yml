@@ -10,13 +10,13 @@ dag_name: "overall_dw_update"
 envs:
   dev:
     dag_is_paused_upon_creation: True
-    dag_schedule_interval: "0 8 * * 2,3,4,5,6,7"
+    dag_schedule_interval: "0 8 * * 1"
     dag_catchup: True
     dag_name_recles: "env_dev_subtask_recles"
     dag_name_gql_user_emails: "env_dev_subtask_gql_user_emails"
     dag_name_topic_inference: "env_dev_subtask_topic_inference"
     recles_output_bucket: "env-dev-recles"
-    cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_k8s"
+    cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
@@ -26,9 +26,9 @@ envs:
     dag_catchup: True
     dag_name_recles: "env_prod_subtask_recles"
     dag_name_gql_user_emails: "env_prod_subtask_gql_user_emails"
-    dag_name_topic_inference: "env_dev_subtask_topic_inference"
+    dag_name_topic_inference: "env_prod_subtask_topic_inference"
     recles_output_bucket: "recles"
-    cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_k8s"
-    cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
+    cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
+    cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"

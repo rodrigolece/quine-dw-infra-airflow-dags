@@ -13,7 +13,7 @@ envs:
     dag_schedule_interval: None
     dag_catchup: True
 
-    cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_k8s"
+    cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
@@ -22,7 +22,7 @@ envs:
     dag_schedule_interval: "0 8 * * 1"
     dag_catchup: True
 
-    cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_k8s"
+    cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"

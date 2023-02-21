@@ -9,8 +9,8 @@
 dag_name: "subtask_recles"
 envs:
   dev:
-    cloudrun_dw_admin_http_conn_id: env_dev_cloudrun_k8s
-    cloudrun_dw_sql_http_conn_id: env_dev_cloudrun_dw_sql
+    cloudrun_dw_admin_http_conn_id: env_dev_cloudrun_dw_admin
+    cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
     node_pool: "env-dev-pool-recles"
@@ -21,7 +21,7 @@ envs:
     main_queue_name_topic_id: "env-dev-recles-main-queue"
     main_queue_repos_per_message: 25
   prod:
-    cloudrun_dw_admin_http_conn_id: env_prod_cloudrun_k8s
+    cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"
     node_pool: "env-prod-pool-recles"
