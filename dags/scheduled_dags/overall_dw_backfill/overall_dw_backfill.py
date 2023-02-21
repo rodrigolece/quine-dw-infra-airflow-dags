@@ -116,7 +116,7 @@ def load_data_gcs_to_bq(bucket_name: str, destination_table: str):
             "destination_table": destination_table,
         },
         headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
-        check_response_callable=lambda res: "success" in res.lower(),
+        check_response_callable=lambda res: "success" in res.lor(),
     )
 
 
