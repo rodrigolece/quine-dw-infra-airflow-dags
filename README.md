@@ -6,8 +6,14 @@ TL;DR (doubles as checklist):
 `get_dag_config(os.path.join(os.path.dirname(os.path.abspath(__file__)), "dag_config.yml"))["dag_name"]` imported as
 such `from airflow_utils.dag_configs import get_dag_config`
 🚨 **Do not use static strings when declaring DAG names** 🚨
-- Each DAG dir must have a `dag_config.yml` or `dag_config.yaml` file for the DAG
+- Each DAG dir must have a `dag_config.yml` file for the DAG
   - the YAML file must have a `dag_name: ` key. The value can be anything you want
+
+## To test build step locally
+In the rood of the project, run 
+`python3 build_and_deploy_tools/build_dags_dir.py --env=prod --src=./dags --dest=./tmp-dags`
+Note: ./tmp-dags is already added to .gitignore
+
 
 ### 📝 Important to know
 The build and deploy workflows get triggered on dev and prod branches
