@@ -1,0 +1,36 @@
+# All dag configs, e.g. name, schedule cron string, etc. should be placed in this file
+# The dag name as a key is *mandatory* and is used in an intermediary build step in GH actions
+# Each entry will result in GCS having two deployed version prefixed by "env_{env_name}_".
+
+# Example: given a "my_dag" entry in this file, GH actions will build "env_dev_my_dag" and "env_prod_my_dag", according
+# to the branch it runs on
+# in the Airflow GCS bucket
+
+dag_name: "overall_dw_backfill"
+envs:
+  dev:
+    dag_is_paused_upon_creation: True
+    dag_schedule_interval: null
+    dag_catchup: False
+    dag_name_gql_repo_metadata: "env_dev_subtask_gql_repo_metadata"
+    dag_name_recles: "env_dev_subtask_recles"
+    dag_name_gql_user_emails: "env_dev_subtask_gql_user_emails"
+    dag_name_topic_inference: "env_dev_subtask_topic_inference"
+    recles_output_bucket: "env-dev-recles"
+    cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
+    cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
+    cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
+    cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
+  prod:
+    dag_is_paused_upon_creation: True
+    dag_schedule_interval: "0 8 * * 2,3,4,5,6,7"
+    dag_catchup: True
+    dag_name_gql_repo_metadata: "env_prod_subtask_gql_repo_metadata"
+    dag_name_recles: "env_prod_subtask_recles"
+    dag_name_gql_user_emails: "env_prod_subtask_gql_user_emails"
+    dag_name_topic_inference: "env_prod_subtask_topic_inference"
+    recles_output_bucket: "recles"
+    cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
+    cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
+    cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
+    cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"

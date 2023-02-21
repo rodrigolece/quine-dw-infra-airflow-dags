@@ -6,8 +6,14 @@ TL;DR (doubles as checklist):
 `get_dag_config(os.path.join(os.path.dirname(os.path.abspath(__file__)), "dag_config.yml"))["dag_name"]` imported as
 such `from airflow_utils.dag_configs import get_dag_config`
 🚨 **Do not use static strings when declaring DAG names** 🚨
-- Each DAG dir must have a `dag_config.yml` or `dag_config.yaml` file for the DAG
+- Each DAG dir must have a `dag_config.yml` file for the DAG
   - the YAML file must have a `dag_name: ` key. The value can be anything you want
+
+## To test build step locally
+In the rood of the project, run 
+`python3 build_and_deploy_tools/build_dags_dir.py --env=prod --src=./dags --dest=./tmp-dags`
+Note: ./tmp-dags is already added to .gitignore
+
 
 ### 📝 Important to know
 The build and deploy workflows get triggered on dev and prod branches
@@ -75,7 +81,7 @@ E.g. to skip the GHA update, and to use an existing `_internal.source_recles` ta
 Alternatively if one wishes to skip RECLES, supply the following, where the `skipped_recles_run_id` should be given as the last RECLES run whose data you want to pick up instead. (If you have no such previous run, you can't really skip RECLES.)
 ```json
 {
-  "skip_tasks": ["gha_data_update", "recles.recles_flow", "gha_data_update"],
+  "skip_tasks": ["gha_data_update", "recles.subtask_recles", "gha_data_update"],
   "skipped_recles_run_id": "manual__2022-10-27T09:00:33.967661+00:00"
 }
 ```
@@ -100,7 +106,7 @@ and consists of the following steps (see the parent folder for an alternative vi
 1. `recles`: is a TaskGroup that runs a few SQL scripts against BQ to specify the source table, and then runs the subgraph specified in [recles/airflow_e2e_recles_job.py](dags/recles/airflow_e2e_recles_job/airflow_e2e_recles_job.py) for the large GitHub clone and log extraction job.
 1. `subtask_gql_repo_metadata`: runs the subgraph specified in [airflow_gql_repo_metadata.py](dags/airflow_gql_repo_metadata/airflow_gql_repo_metadata.py) to run the GQL scraper on 8 workers for repo metadata for the most recently added repos, frequently changed repos, and a annual update cycle for the remainder.
 1. `commits_load`: a sequence of BQ scripts to load data from the output of RECLES in GCS into a set of data in BQ which excludes previously loaded commits (so you can freely query for more data than you need in RECLES, and this step will remove unnecessary inserts to avoid duplication).
-1. `subtask_gql_user_emails`: runs the subgraph specified in [airflow_gql_user_emails.py](dags/airflow_gql_user_emails/airflow_gql_user_emails.py) to run the GQL scraper on 8 workers to obtain any user emails specified in the RECLES data for which we have no known user associated.
+1. `subtask_gql_user_emails`: runs the subgraph specified in [airflow_gql_user_emails.py](dags/gql_scrapers/airflow_gql_user_emails/airflow_gql_user_emails.py) to run the GQL scraper on 8 workers to obtain any user emails specified in the RECLES data for which we have no known user associated.
 1. `commits_post_proc`: is a TaskGroup that runs a number of SQL scripts to resolve commit data at a (user, language) level and then insert the result into the relevant output tables.
 1. `subtask_topic_inference`: runs the subgraph specified in [airflow_topic_inference.py](dags/airflow_topic_inference/airflow_topic_inference.py) to infer Quine Topics from the description, user topics and README associated with all repos encountered during the RECLES scrape.
     * It would be sensible to add in the union here of the `subtask_gql_repo_metadata` and `recles` repos, since the description and topics may have changed too, but this is unnecessarily expensive at the time of writing since RECLES is only defined for repos with >=1 star.
