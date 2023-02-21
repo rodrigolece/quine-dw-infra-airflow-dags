@@ -6,7 +6,10 @@ from airflow_utils.skip_utils import skip_if_specified
 import airflow
 from airflow.providers.http.operators.http import SimpleHttpOperator
 from airflow_utils.dag_configs import get_dag_config
+from airflow_utils.dag_configs import get_dag_config
+from airflow.models import Variable
 
+config = get_dag_config(__file__)
 OWNER = "ML team"
 RETRIES = 1
 RETRY_DELAY = datetime.timedelta(minutes=10)
@@ -17,11 +20,11 @@ def get_table_num_rows(dataset: str, table_name: str):
     return SimpleHttpOperator(
         task_id=f"cr_bq_numrows-{dataset}.{table_name}",
         doc_md=f"Get number of rows of table {dataset}.{table_name} from BQ",
-        http_conn_id="cloudrun_dw_sql",  # defined in Airflow Connections -> specific CloudRun URL
+        http_conn_id=config["cloudrun_dw_sql_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
         endpoint="/num-table-rows",
         method="GET",
         data={"psk": CR_PSK, "dataset": dataset, "table_name": table_name},
-        headers={"Authorization": "Bearer {{ var.value.cr_auth_token }}"},
+        headers={"Authorization": f"Bearer {Variable.get(config['dw_admin_token_key_name'], None)}"},
     )
 
 # =======================================================================================
@@ -33,7 +36,7 @@ config = get_dag_config(__file__)
 with airflow.DAG(
     config["dag_name"],
     "catchup=False",
-    is_paused_upon_creation=config["is_paused_upon_creation"],
+    is_paused_upon_creation=config["dag_is_paused_upon_creation"],
     start_date=datetime.datetime(2022, 1, 1),
     schedule_interval=None,
     max_active_runs=1,
