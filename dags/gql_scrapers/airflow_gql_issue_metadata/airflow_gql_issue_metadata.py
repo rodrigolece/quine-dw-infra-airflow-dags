@@ -145,6 +145,7 @@ with airflow.DAG(
         "retry_delay": RETRY_DELAY,
         "pre_execute": skip_if_specified,
         "trigger_rule": "none_failed",
+        "start_date": YESTERDAY,
     },
 ) as dag:
 
