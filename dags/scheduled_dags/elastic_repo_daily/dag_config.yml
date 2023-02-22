@@ -16,7 +16,7 @@ envs:
     cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
-    queue_bucket_source: "env-dev-elasticsearch-ingestion"
+    queue_bucket_source: "env-dev-elasticsearch_ingestion"
     queue_topic_id: "env-dev-elasticsearch-preproc"
     queue_sub_id: "env-dev-elasticsearch-preproc-sub"
     node_pool: "env-dev-pool-es-transform"
