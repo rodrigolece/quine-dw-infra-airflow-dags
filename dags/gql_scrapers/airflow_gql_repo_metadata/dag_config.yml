@@ -14,7 +14,7 @@ envs:
     cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
-    node_pool: "env-dev-pool-repo-metadata"
+    node_pool: "env-dev-pool-gql-repo-metadata"
     pods_image_version: latest
     queue_sub_id: "env-dev-gql-repo-metadata-sub"
     queue_topic_id: "env-dev-gql-repo-metadata"
@@ -24,7 +24,7 @@ envs:
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"
-    node_pool: "env-prod-pool-repo-metadata"
+    node_pool: "env-prod-pool-gql-repo-metadata"
     pods_image_version: latest
     queue_sub_id: "env-prod-gql-repo-metadata-sub"
     queue_topic_id: "env-prod-gql-repo-metadata"
