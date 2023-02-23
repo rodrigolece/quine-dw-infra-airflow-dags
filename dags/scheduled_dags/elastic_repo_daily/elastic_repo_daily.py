@@ -136,7 +136,9 @@ def populate_es_transform_queue(
             "date_fields": ",".join(date_fields),
             "additional_info": "update_schema" if is_update else "",
         },
-        headers={"Authorization": "Bearer {{ var.value.cr_auth_token }}"},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
         trigger_rule=trigger_rule,
     )
 
@@ -357,7 +359,12 @@ with airflow.DAG(
         >> Label("reingestion=true")
         >> run_sql_script("_internal", "es_index_repo_reingestion")
         >> export_dw_table(
-            "temp", "es_index_repo_reingestion", "JSON", "GZIP", RAW_BUCKET(action="insert")
+            "temp",
+            "es_index_repo_reingestion",
+            "JSON",
+            "GZIP",
+            RAW_BUCKET(action="insert"),
+            trigger_rule="all_success",
         )
         >> populate_repo_transform_queue(
             action="insert", u_id="reingestion", trigger_rule="all_success"
