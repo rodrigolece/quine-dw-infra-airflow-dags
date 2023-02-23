@@ -22,7 +22,7 @@ with airflow.DAG(
     config["dag_name"],
     f"catchup={config['dag_catchup']}",
     is_paused_upon_creation=config["dag_is_paused_upon_creation"],
-    start_date=datetime.datetime(2022, 2, 21),
+    start_date=datetime.datetime(2023, 2, 23),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
     default_args={

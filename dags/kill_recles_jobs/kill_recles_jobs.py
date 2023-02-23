@@ -45,7 +45,7 @@ with airflow.DAG(
     config["dag_name"],
     "catchup=False",
     is_paused_upon_creation=config["dag_is_paused_upon_creation"],
-    start_date=datetime.datetime(year=2023, month=2, day=21),
+    start_date=datetime.datetime(year=2023, month=2, day=23),
     # Should be coupled with recles' run schedule (see overall_dw_backfill and overall_dw_update)
     # The idea is to not have recles jobs run for more than 4 hrs
     # We have a delete-job step in recles too, at startup, to make sure that recles is never blocked,

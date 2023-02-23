@@ -43,7 +43,7 @@ def run_sql_update(dataset: str, query_name: str, num_days_prior: Optional[int] 
 with airflow.DAG(
     config["dag_name"],
     "catchup=True",
-    start_date=datetime.datetime(2023, 2, 21),
+    start_date=datetime.datetime(2023, 2, 23),
     schedule_interval=config["dag_schedule_interval"],
     default_args={
         "owner": OWNER,
