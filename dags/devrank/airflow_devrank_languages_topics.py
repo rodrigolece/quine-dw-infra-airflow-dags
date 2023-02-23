@@ -80,7 +80,7 @@ with airflow.DAG(
     config["dag_name"],
     "catchup=False",
     is_paused_upon_creation=config["dag_is_paused_upon_creation"],
-    start_date=datetime.datetime(2022, 1, 1),
+    start_date=datetime.datetime(2023, 2, 23),
     schedule_interval=None,
     default_args={
         "owner": OWNER,
