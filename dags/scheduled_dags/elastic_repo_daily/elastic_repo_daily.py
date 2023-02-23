@@ -136,7 +136,9 @@ def populate_es_transform_queue(
             "date_fields": ",".join(date_fields),
             "additional_info": "update_schema" if is_update else "",
         },
-        headers={"Authorization": "Bearer {{ var.value.cr_auth_token }}"},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
         trigger_rule=trigger_rule,
     )
 
@@ -206,16 +208,17 @@ def await_queue_exhaustion(
 
 # =======================================================================================
 CUR_YYYY_MM_DD = datetime.datetime.now().strftime("%Y-%m-%d")
-BUCKET = "gs://" + config["queue_bucket_source"]
+BUCKET = config["queue_bucket_source"]
+GS_BUCKET = f"gs://{BUCKET}/"
 RAW_BUCKETPATH_URI_FMTSTR = "scout_repository/raw/{date:s}/{action:s}"
 PROCESSED_BUCKETPATH_URI_FMTSTR = "scout_repository/processed/{date:s}/{action:s}"
 RAW_BUCKETPATH = partial(RAW_BUCKETPATH_URI_FMTSTR.format, date=CUR_YYYY_MM_DD)
 PROC_BUCKETPATH = partial(PROCESSED_BUCKETPATH_URI_FMTSTR.format, date=CUR_YYYY_MM_DD)
 RAW_BUCKET = partial(
-    (BUCKET + RAW_BUCKETPATH_URI_FMTSTR + "/*.jsonl.gz").format, date=CUR_YYYY_MM_DD
+    (GS_BUCKET + RAW_BUCKETPATH_URI_FMTSTR + "/*.jsonl.gz").format, date=CUR_YYYY_MM_DD
 )
 PROC_BUCKET = partial(
-    (BUCKET + PROCESSED_BUCKETPATH_URI_FMTSTR + "/*.jsonl.gz").format, date=CUR_YYYY_MM_DD
+    (GS_BUCKET + PROCESSED_BUCKETPATH_URI_FMTSTR + "/*.jsonl.gz").format, date=CUR_YYYY_MM_DD
 )
 REPO_FIELDS_INT = ["repo_id", "_id", "num_stars"]
 DATE_FIELDS = ["last_updated"]
@@ -356,7 +359,12 @@ with airflow.DAG(
         >> Label("reingestion=true")
         >> run_sql_script("_internal", "es_index_repo_reingestion")
         >> export_dw_table(
-            "temp", "es_index_repo_reingestion", "JSON", "GZIP", RAW_BUCKET(action="insert")
+            "temp",
+            "es_index_repo_reingestion",
+            "JSON",
+            "GZIP",
+            RAW_BUCKET(action="insert"),
+            trigger_rule="all_success",
         )
         >> populate_repo_transform_queue(
             action="insert", u_id="reingestion", trigger_rule="all_success"
@@ -375,7 +383,7 @@ with airflow.DAG(
         >> task_delete_rs_es_transform
         >> resize_pool("down", config["node_pool"], to_size=0)
         >> copy_files(
-            config["queue_bucket_source"],
+            BUCKET,
             path_from=f"scout_repository/processed/{CUR_YYYY_MM_DD}",
             path_to="scout_repository/feedme",
         )
