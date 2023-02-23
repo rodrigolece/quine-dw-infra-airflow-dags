@@ -206,16 +206,17 @@ def await_queue_exhaustion(
 
 # =======================================================================================
 CUR_YYYY_MM_DD = datetime.datetime.now().strftime("%Y-%m-%d")
-BUCKET = "gs://" + config["queue_bucket_source"]
+BUCKET = config["queue_bucket_source"]
+GS_BUCKET = f"gs://{BUCKET}/"
 RAW_BUCKETPATH_URI_FMTSTR = "scout_repository/raw/{date:s}/{action:s}"
 PROCESSED_BUCKETPATH_URI_FMTSTR = "scout_repository/processed/{date:s}/{action:s}"
 RAW_BUCKETPATH = partial(RAW_BUCKETPATH_URI_FMTSTR.format, date=CUR_YYYY_MM_DD)
 PROC_BUCKETPATH = partial(PROCESSED_BUCKETPATH_URI_FMTSTR.format, date=CUR_YYYY_MM_DD)
 RAW_BUCKET = partial(
-    (BUCKET + RAW_BUCKETPATH_URI_FMTSTR + "/*.jsonl.gz").format, date=CUR_YYYY_MM_DD
+    (GS_BUCKET + RAW_BUCKETPATH_URI_FMTSTR + "/*.jsonl.gz").format, date=CUR_YYYY_MM_DD
 )
 PROC_BUCKET = partial(
-    (BUCKET + PROCESSED_BUCKETPATH_URI_FMTSTR + "/*.jsonl.gz").format, date=CUR_YYYY_MM_DD
+    (GS_BUCKET + PROCESSED_BUCKETPATH_URI_FMTSTR + "/*.jsonl.gz").format, date=CUR_YYYY_MM_DD
 )
 REPO_FIELDS_INT = ["repo_id", "_id", "num_stars"]
 DATE_FIELDS = ["last_updated"]
@@ -375,7 +376,7 @@ with airflow.DAG(
         >> task_delete_rs_es_transform
         >> resize_pool("down", config["node_pool"], to_size=0)
         >> copy_files(
-            config["queue_bucket_source"],
+            BUCKET,
             path_from=f"scout_repository/processed/{CUR_YYYY_MM_DD}",
             path_to="scout_repository/feedme",
         )
