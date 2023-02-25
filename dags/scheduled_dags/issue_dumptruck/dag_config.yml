@@ -14,6 +14,7 @@ envs:
     dag_schedule_interval: null
     cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
+    cloudrun_dw_gcsutil_http_conn_id: "dw-gcs-util"
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
     queue_bucket_source: "env-dev-issues-data"
@@ -27,6 +28,7 @@ envs:
     dag_schedule_interval: null
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
+    cloudrun_dw_gcsutil_http_conn_id: "dw-gcs-util"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"
     queue_bucket_source: "issues-data"
