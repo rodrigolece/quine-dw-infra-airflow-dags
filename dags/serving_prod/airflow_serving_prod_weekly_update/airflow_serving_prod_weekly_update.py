@@ -24,7 +24,7 @@ def run_sql_update(dataset: str, query_name: str, num_days_prior: Optional[int] 
     return SimpleHttpOperator(
         task_id=f"cr_run_sql_{dataset}--{query_name}",
         doc_md=f"Run the script {dataset}--{query_name} within BQ",
-        http_conn_id=config["cloudrun_dw_sql_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
+        http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
         endpoint="/",
         method="GET",
         data={
@@ -33,7 +33,9 @@ def run_sql_update(dataset: str, query_name: str, num_days_prior: Optional[int] 
             "query": query_name,
             "num_days_prior": num_days_prior,
         },
-        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
+        },
     )
 
 
