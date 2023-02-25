@@ -2,6 +2,7 @@ import math
 from typing import Dict, Optional
 
 from airflow.models import Variable
+from airflow.operators import bash
 from airflow.providers.http.operators.http import SimpleHttpOperator
 from airflow.providers.http.sensors.http import HttpSensor
 
@@ -151,4 +152,25 @@ def await_queue_exhaustion(
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
         },
+    )
+
+
+def get_auth_token_cloud_run(host: str, task_id: str, display_name: Optional[str] = None):
+    """
+    Get an Auth0 token to authenticate to a Cloud Run service. The token will expire after 1 hour.
+
+    Arguments
+    ---------
+    host: str
+        URI of the Cloud Run service
+    task_id: str
+        Name of the Airflow task - really important for accessing the result!
+    display_name: Optional[str]
+        What to call the host in the docstr (default: `host`).
+    """
+    display_name = host if not display_name else display_name
+    return bash.BashOperator(
+        task_id=task_id,
+        doc_md="Get an auth token for GCP Cloud Run ({display_name})",
+        bash_command=f'gcloud auth print-identity-token "--audiences={host}"',
     )
