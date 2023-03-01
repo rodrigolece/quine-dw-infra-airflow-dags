@@ -4,6 +4,7 @@ from airflow.models import Variable
 from airflow.models.abstractoperator import DEFAULT_TRIGGER_RULE
 from airflow.providers.http.operators.http import SimpleHttpOperator
 
+from airflow_utils.bash_http_operator import BashHttpOperator
 from airflow_utils.misc import CR_PSK
 
 
@@ -34,10 +35,13 @@ def run_sql_update(
     config: Dict,
     num_days_prior: Optional[int] = 7,
     trigger_rule: str = DEFAULT_TRIGGER_RULE,
+    **kwargs,
 ) -> SimpleHttpOperator:
     """
     Run query from `dw-infra-bigquery-ops` specified in the file `{dataset}/update/{query_name}`.
     `num_days_prior` is a standard argument to many of these queries; can be ignored if not used.
+
+    Non-standard query parameters can be specified as kwargs.
     """
     return SimpleHttpOperator(
         task_id=f"cr_run_sql_{dataset}--{query_name}",
@@ -50,6 +54,7 @@ def run_sql_update(
             "dataset": dataset,
             "query": query_name,
             "num_days_prior": num_days_prior,
+            **kwargs,
         },
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
@@ -141,9 +146,7 @@ def export_dw_table(
     return SimpleHttpOperator(
         task_id=f"cr_export_table_{dataset}--{table_name}",
         doc_md=f"Export the table {dataset}--{table_name} from BQ",
-        http_conn_id=config[
-            "cloudrun_dw_sql_http_conn_id"
-        ],  # defined in Airflow Connections -> specific CloudRun URL
+        http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
         endpoint="/export-table",
         method="GET",
         data={
@@ -157,5 +160,53 @@ def export_dw_table(
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
         },
+        trigger_rule=trigger_rule,
+    )
+
+
+def load_gcs_to_bq(
+    bucket_name: str,
+    bucket_prefix: str,
+    destination_table: str,
+    config: Dict,
+    u_id: str = None,
+    doc_md_addl: str = "",
+    trigger_rule: str = DEFAULT_TRIGGER_RULE,
+) -> BashHttpOperator:
+    """
+    Load data from GCS -> BQ table.
+
+    Arguments
+    ---------
+    bucket_name: str
+        The name of the bucket to load from
+    bucket_prefix: str
+        The path within the bucket to load from
+    destination_table: str
+        The destination table, specified as 'dataset.table_name'.
+    config: Dict
+        The specific DAG's config dictionary (for defining auth token, http_conn_id)
+    u_id: str
+        A unique ID as a suffix for the task_id (optional, avoid name clashes)
+    doc_md_addl: str
+        Extra pieces to add to the task docstr beyond "populate the queue X"
+    """
+    u_id = "_" + u_id if u_id else ""
+    return BashHttpOperator(
+        task_id=f"load_gcs_to_bq-{destination_table}{u_id}",
+        doc_md=f"Load data from {bucket_name} {doc_md_addl} -> BQ {destination_table}",
+        http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
+        endpoint="/load",
+        method="GET",
+        data={
+            "psk": CR_PSK,
+            "bucket_name": bucket_name,
+            "path_prefix": bucket_prefix,
+            "destination_table": destination_table,
+        },
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
+        },
+        check_response_callable=lambda res: "success" in res.lower(),
         trigger_rule=trigger_rule,
     )
