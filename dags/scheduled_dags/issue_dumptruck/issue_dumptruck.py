@@ -40,7 +40,6 @@ default_args = {
 
 NODES_NUMBER = 2
 PODS_NUMBER = 2
-PODS_IMAGE_VERSION = config["pods_image_version"]
 
 # Pass endpoint ID and bearer token to bq_utils functions for ease of use
 # dw-bigquery-ops
@@ -112,6 +111,15 @@ def gcs_util_split(
     )
 
 
+@task(task_id=f"read_tbl_from_conf", provide_context=True)
+def read_tbl_from_conf(**context):
+    conf = context["dag_run"].conf or {}
+    issue_dumptruck_dataset = conf["dumptruck_from_dataset"]
+    issue_dumptruck_table = conf["dumptruck_from_table"]
+    Variable.set("issue_dumptruck_dataset", issue_dumptruck_dataset)
+    Variable.set("issue_dumptruck_table", issue_dumptruck_table)
+
+
 @task(task_id=f"store_cr_token", provide_context=True)
 def store_gcs_auth_token(**kwargs):
     cr_token = kwargs["ti"].xcom_pull(task_ids="get_gsutil_auth_token")
@@ -138,11 +146,16 @@ with airflow.DAG(
 ) as dag:
 
     (
-        run_sql_delete_internal_wcfg("es_index_issue_dump", not_found_ok=True)  # TODO
-        >> run_sql_update_wcfg("_internal", "es_index_issue_dump")  # TODO
+        # run_sql_delete_internal_wcfg("es_index_issue_dump", not_found_ok=True)  # TODO
+        # >> run_sql_update_wcfg("_internal", "es_index_issue_dump")  # TODO
+        read_tbl_from_conf()
         >> resize_pool_wcfg("up", config["node_pool"], to_size=NODES_NUMBER)
         >> export_dw_table_wcfg(
-            "temp", "es_index_issue_dump_insert", "JSON", "GZIP", bucket_uri=RAW_BUCKET
+            Variable.get("issue_dumptruck_dataset"),
+            Variable.get("issue_dumptruck_table"),
+            "JSON",
+            "GZIP",
+            bucket_uri=RAW_BUCKET,
         )
         >> get_auth_token_cloud_run(
             BaseHook.get_connection(config["cloudrun_dw_gcsutil_http_conn_id"]).host,
@@ -169,7 +182,7 @@ with airflow.DAG(
             "issue_dumptruck",
             endpoint="/issue-dumptruck-replicaset/create",
             num_pods=PODS_NUMBER,
-            image_label=PODS_IMAGE_VERSION,
+            image_label=config["pods_image_version"],
         )
         >> make_sleep_task(num_seconds=300)
         >> await_queue_exhaustion_wcfg(
