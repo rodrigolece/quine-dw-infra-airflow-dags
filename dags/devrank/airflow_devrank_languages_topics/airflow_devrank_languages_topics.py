@@ -93,8 +93,7 @@ def populate_queue_from_table(topic_id: str, table_name: str):
         method="GET",
         data={
             "psk": CR_PSK,
-            "dataset": "devrank",
-            "query": table_name,
+            "source_table": f"devrank.{table_name}",
         },
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
