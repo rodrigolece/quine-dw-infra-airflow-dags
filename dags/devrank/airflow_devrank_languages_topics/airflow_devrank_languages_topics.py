@@ -39,7 +39,12 @@ PODS_NUMBER = 1
 #     )
 
 
-def run_sql_update(dataset: str, query_name: str, num_days_prior: Optional[int] = 7):
+def run_sql_update(
+    dataset: str,
+    query_name: str,
+    num_days_prior: Optional[int] = 7,
+    param_num_days_prior: bool = False,
+):
     return SimpleHttpOperator(
         task_id=f"cr_run_sql_{dataset}--{query_name}",
         doc_md=f"Run the script {dataset}--{query_name} within BQ",
@@ -51,25 +56,7 @@ def run_sql_update(dataset: str, query_name: str, num_days_prior: Optional[int] 
             "dataset": dataset,
             "query": query_name,
             "num_days_prior": num_days_prior,
-        },
-        headers={
-            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
-        },
-    )
-
-
-def populate_devrank_queue(topic_id: str, table_name: str, num_days_prior: int):
-    return SimpleHttpOperator(
-        task_id=f"populate_devrank_queue_{topic_id}_from_devrank.{table_name}",
-        doc_md=f"Populate Devrank's Pub/Sub queue '{topic_id}' with 'devrank.{table_name}'",
-        http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
-        endpoint=f"/devrank-populate-queue/devrank-langs-topics/{topic_id}",
-        method="GET",
-        data={
-            "psk": CR_PSK,
-            "dataset": "devrank",
-            "query": table_name,
-            "num_days_prior": num_days_prior,
+            "param_num_days_prior": param_num_days_prior,
         },
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
@@ -90,6 +77,24 @@ def resize_pool(direction: str, pool_name: str, to_size: int):
         endpoint=f"/resize-node-pool/{pool_name}",
         method="GET",
         data={"psk": CR_PSK, "num_nodes": to_size},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
+    )
+
+
+def populate_queue_from_table(topic_id: str, table_name: str):
+    return SimpleHttpOperator(
+        task_id=f"populate_devrank_queue_{topic_id}_from_devrank.{table_name}",
+        doc_md=f"Populate Devrank's Pub/Sub queue '{topic_id}' with 'devrank.{table_name}'",
+        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],
+        endpoint=f"/populate-queue-from-table/devrank-lang-topics/{topic_id}",
+        # NB: lang-topics above is not a mistake, there are inconsistent names throughout
+        method="GET",
+        data={
+            "psk": CR_PSK,
+            "source_table": f"devrank.{table_name}",
+        },
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
         },
@@ -147,6 +152,25 @@ with airflow.DAG(
 ) as dag:
 
     # LARGER TASK SPECS
+    sql_update_pagination_source = run_sql_update(
+        "devrank",
+        "source_pagination_langs_topics",
+        num_days_prior=6,
+        param_num_days_prior=True,
+    )
+
+    populate_queue = populate_queue_from_table(
+        config["queue_topic_id"], "source_pagination_langs_topics"
+    )
+
+    await_languages_topics_queue_exhaustion = await_queue_exhaustion(
+        subscription_id=config["queue_sub_id"],
+        poke_interval=5,
+        empty_for=4,
+        task_id="await_job_languages_topics_queue_finish",
+        doc_md="Block until the Pub/Sub queue has been empty for 4 mins",
+    )
+
     task_create_rs = SimpleHttpOperator(
         task_id="cr_k8s_create_devrank_languages_topics_replicaset",
         doc_md="Start a ReplicaSet for the devrank languages and topics job in the DW Kubernetes cluster",
@@ -163,20 +187,6 @@ with airflow.DAG(
         },
     )
 
-    await_languages_topics_queue_exhaustion = await_queue_exhaustion(
-        subscription_id=config["queue_sub_id"],
-        poke_interval=5,
-        empty_for=4,
-        task_id="await_job_languages_topics_queue_finish",
-        doc_md="Block until the Pub/Sub queue has been empty for 4 mins",
-    )
-
-    populate_queue = populate_devrank_queue(
-        config["queue_topic_id"],
-        "source_pagination_langs_topics",
-        num_days_prior=1,
-    )
-
     task_delete_rs = SimpleHttpOperator(
         task_id="cr_k8s_delete_devrank_languages_topics_replicaset",
         doc_md="Destroy a ReplicaSet for the devrank languages and topics job in the DW Kubernetes cluster",
@@ -191,6 +201,7 @@ with airflow.DAG(
 
     (
         run_sql_update("devrank", "authorship_by_repos")
+        >> sql_update_pagination_source
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER)
         >> make_sleep_task(num_seconds=30)
         >> populate_queue
