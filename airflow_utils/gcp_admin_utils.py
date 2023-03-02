@@ -110,6 +110,48 @@ def populate_bucket_to_bucket_queue(
     )
 
 
+def populate_queue_generic(
+    topic_id: str,
+    endpoint: str,
+    params: Dict,
+    config: Dict,
+    u_id: str = None,
+    doc_md_addl="",
+    trigger_rule: str = "none_failed",
+):
+    """
+    Populate a queue using endpoint `endpoint` with `params`.
+
+    Arguments
+    ---------
+    topic_id: str
+        The name of the topic: used only for display name, doc_md.
+    endpoint: str
+        The name of the dw-infra-gcp-admin endpoint used to populate the queue
+    params: Dict
+        The endpoint query parameters
+    config: Dict
+        The specific DAG's config dictionary (for defining auth token, http_conn_id)
+    u_id: str
+        A unique ID as a suffix for the task_id (optional, avoid name clashes)
+    doc_md_addl: str
+        Extra pieces to add to the task docstr beyond "populate the queue X"
+    """
+    u_id = "_" + u_id if u_id else ""
+    return SimpleHttpOperator(
+        task_id=f"populate_queue_{topic_id}_{u_id}",
+        doc_md=f"Populate the queue '{topic_id}'{doc_md_addl}",
+        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],
+        endpoint=endpoint,
+        method="GET",
+        data=params,
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
+        trigger_rule=trigger_rule,
+    )
+
+
 # ---------- Sensor / "block-until" operations
 
 
@@ -149,6 +191,42 @@ def await_queue_exhaustion(
         response_check=check_queue_is_empty,
         poke_interval=poke_interval * 60,
         mode="reschedule",
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
+    )
+
+
+# ----------------------------------------------------------
+
+
+def gcs_copy_files(
+    bucket: str, path_from: str, path_to: str, config: Dict, u_id: Optional[str] = None
+):
+    """
+    Copy files from `path_from` within GCS `bucket` to `path_to`.
+
+    Arguments
+    ------------
+    bucket: str
+        Name of the GCS bucket (without the 'gs://' prefix)
+    path_from: str
+        The prefix from which to copy files (recursively)
+    path_to: str
+        The prefix to which the files should be copied (recursively)
+    config: Dict
+        The specific DAG's config dictionary (for defining auth token, http_conn_id)
+    u_id: str
+        A unique id to append to the `task_id`. If none supplied, use path_from.
+    """
+    u_id = u_id if u_id else path_to.replace("/", "")
+    return SimpleHttpOperator(
+        task_id=f"copy_files_{u_id}",
+        doc_md=f"Copy files in gs://{bucket} from {path_from} to {path_to}",
+        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],
+        endpoint=f"/gcs-copy-files",
+        method="GET",
+        data={"psk": CR_PSK, "bucket": bucket, "path_from": path_from, "path_to": path_to},
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
         },
