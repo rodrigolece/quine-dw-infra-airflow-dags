@@ -151,8 +151,8 @@ with airflow.DAG(
         read_tbl_from_conf()
         >> resize_pool_wcfg("up", config["node_pool"], to_size=NODES_NUMBER)
         >> export_dw_table_wcfg(
-            Variable.get("issue_dumptruck_dataset"),
-            Variable.get("issue_dumptruck_table"),
+            "{{ var.value.issue_dumptruck_dataset }}",
+            "{{ var.value.issue_dumptruck_table }}",
             "JSON",
             "GZIP",
             bucket_uri=RAW_BUCKET,

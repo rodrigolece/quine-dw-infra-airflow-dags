@@ -1,5 +1,6 @@
 import datetime
 import logging
+import os
 from functools import partial
 
 import airflow
@@ -63,8 +64,8 @@ populate_queue_generic_wcfg = partial(populate_queue_generic, config=config)
 CUR_YYYY_MM_DD = datetime.datetime.now().strftime("%Y-%m-%d")
 BUCKET = config["queue_bucket_source"]
 BUCKET_PREFIX = config["queue_bucket_source_prefix"]
-GS_BUCKET_PATH = f"gs://{BUCKET}/{BUCKET_PREFIX}/"
-RAW_BUCKETPATH_URI_FMTSTR = "raw/{date:s}/{action:s}"
+GS_BUCKET_PATH = f"gs://{BUCKET}/"
+RAW_BUCKETPATH_URI_FMTSTR = os.path.join(BUCKET_PREFIX, "raw/{date:s}/{action:s}")
 PROCESSED_BUCKETPATH_URI_FMTSTR = "processed/{date:s}/{action:s}"
 RAW_BUCKETPATH = partial(RAW_BUCKETPATH_URI_FMTSTR.format, date=CUR_YYYY_MM_DD)
 PROC_BUCKETPATH = partial(PROCESSED_BUCKETPATH_URI_FMTSTR.format, date=CUR_YYYY_MM_DD)
@@ -79,7 +80,7 @@ BUCKET_ISSUES = config["bucket_issues"]
 ISSUES_EMB_BUCKETPATH = f"issues_bq_dump/embeddings/{CUR_YYYY_MM_DD}"
 
 # Input variables (but fixed while schema is fixed)
-REPO_FIELDS_INT = ["repo_id", "_id", "num_stars", "issue_number", "user_id"]
+REPO_FIELDS_INT = ["repo_id", "num_stars", "issue_number", "user_id"]
 DATE_FIELDS = ["date"]
 
 
@@ -147,7 +148,11 @@ with airflow.DAG(
     (
         read_reingestion_status_from_conf()
         >> make_sleep_task(60, doc_md="wait for user to check reingestion status is correct.")
-        >> run_sql_update_wcfg("_internal", "es_index_issue_dump_part1")
+        >> run_sql_update_wcfg(
+            "_internal",
+            "es_index_issue_dump_part1",
+            reingestion="{{ var.value.elastic_issue_reingestion }}",
+        )
         # --- Subtask: Dumptruck
         >> trigger_dagrun.TriggerDagRunOperator(
             task_id=config["dag_name_issue_dumptruck"],

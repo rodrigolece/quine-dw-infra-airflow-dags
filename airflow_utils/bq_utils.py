@@ -136,6 +136,7 @@ def export_dw_table(
     compression: str,
     bucket_uri: str,
     config: Dict,
+    task_id_custom: Optional[str] = None,
     trigger_rule: str = DEFAULT_TRIGGER_RULE,
 ) -> SimpleHttpOperator:
     """
@@ -143,8 +144,16 @@ def export_dw_table(
     "Parquet", "Avro") with optional compression ("GZIP", "SNAPPY", "DEFLATE", "ZSTD")
     `compression`.
     """
+    task_id = task_id_custom
+    if not task_id_custom:
+        if "{" in dataset or "{" in table_name:
+            # table is specified dynamically, cannot resolve at runtime
+            task_id = "export_dw_table_dynamic"
+        else:
+            task_id = f"cr_export_table_{dataset}--{table_name}"
+
     return SimpleHttpOperator(
-        task_id=f"cr_export_table_{dataset}--{table_name}",
+        task_id=task_id,
         doc_md=f"Export the table {dataset}--{table_name} from BQ",
         http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
         endpoint="/export-table",

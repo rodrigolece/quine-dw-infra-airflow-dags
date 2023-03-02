@@ -1,4 +1,5 @@
 import datetime
+import os
 from functools import partial
 
 import airflow
@@ -50,8 +51,9 @@ populate_queue_generic_wcfg = partial(populate_queue_generic, config=config)
 CUR_YYYY_MM_DD = datetime.datetime.now().strftime("%Y-%m-%d")
 BUCKET = config["queue_bucket_source"]
 GS_BUCKET = f"gs://{BUCKET}/"
-RAW_BUCKETPATH_URI_FMTSTR = "scout_repository/raw/{date:s}/{action:s}"
-PROCESSED_BUCKETPATH_URI_FMTSTR = "scout_repository/processed/{date:s}/{action:s}"
+BUCKET_PREFIX = config["queue_bucket_source_prefix"]
+RAW_BUCKETPATH_URI_FMTSTR = os.path.join(BUCKET_PREFIX, "raw/{date:s}/{action:s}")
+PROCESSED_BUCKETPATH_URI_FMTSTR = os.path.join(BUCKET_PREFIX, "processed/{date:s}/{action:s}")
 RAW_BUCKETPATH = partial(RAW_BUCKETPATH_URI_FMTSTR.format, date=CUR_YYYY_MM_DD)
 PROC_BUCKETPATH = partial(PROCESSED_BUCKETPATH_URI_FMTSTR.format, date=CUR_YYYY_MM_DD)
 RAW_BUCKET = partial(
