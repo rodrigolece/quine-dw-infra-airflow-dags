@@ -7,7 +7,6 @@ import airflow
 from airflow.decorators import task
 from airflow.models import Variable
 from airflow.operators import trigger_dagrun
-from airflow.utils.edgemodifier import Label
 
 from airflow_utils.bq_utils import (
     export_dw_table,
@@ -25,7 +24,7 @@ from airflow_utils.gcp_admin_utils import (
     populate_queue_generic,
     resize_pool,
 )
-from airflow_utils.misc import CR_PSK, make_sleep_task
+from airflow_utils.misc import CR_PSK, make_sleep_task, run_gh_workflow
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
@@ -66,14 +65,14 @@ BUCKET = config["queue_bucket_source"]
 BUCKET_PREFIX = config["queue_bucket_source_prefix"]
 GS_BUCKET_PATH = f"gs://{BUCKET}/"
 RAW_BUCKETPATH_URI_FMTSTR = os.path.join(BUCKET_PREFIX, "raw/{date:s}/{action:s}")
-PROCESSED_BUCKETPATH_URI_FMTSTR = "processed/{date:s}/{action:s}"
+PROCESSED_BUCKETPATH_URI_FMTSTR = os.path.join(BUCKET_PREFIX, "processed/{date:s}/{action:s}")
 RAW_BUCKETPATH = partial(RAW_BUCKETPATH_URI_FMTSTR.format, date=CUR_YYYY_MM_DD)
 PROC_BUCKETPATH = partial(PROCESSED_BUCKETPATH_URI_FMTSTR.format, date=CUR_YYYY_MM_DD)
 RAW_BUCKET = partial(
     (GS_BUCKET_PATH + RAW_BUCKETPATH_URI_FMTSTR + "/*.jsonl.gz").format, date=CUR_YYYY_MM_DD
 )
-PROC_BUCKET = partial(
-    (GS_BUCKET_PATH + PROCESSED_BUCKETPATH_URI_FMTSTR + "/*.jsonl.gz").format, date=CUR_YYYY_MM_DD
+PROC_BUCKET_NO_EXT = partial(
+    (GS_BUCKET_PATH + PROCESSED_BUCKETPATH_URI_FMTSTR).format, date=CUR_YYYY_MM_DD
 )
 TBL_INTERNAL_GCS_UPLOAD = config["tbl_embeddings_ingestion"]
 BUCKET_ISSUES = config["bucket_issues"]
@@ -82,6 +81,20 @@ ISSUES_EMB_BUCKETPATH = f"issues_bq_dump/embeddings/{CUR_YYYY_MM_DD}"
 # Input variables (but fixed while schema is fixed)
 REPO_FIELDS_INT = ["repo_id", "num_stars", "issue_number", "user_id"]
 DATE_FIELDS = ["date"]
+
+
+def es_crud_service_issues_inputs(action: str):
+    """
+    Generate a dict for the inputs to the `es-crud-service` workflow for the Issues index.
+    This is to populate the `inputs` argument to `run_gh_workflow` for quine-sh/es-crud-service
+    """
+    return {
+        "bucket": PROC_BUCKET_NO_EXT(action=action),
+        "action": action,
+        "index": "github-issues",
+        "mapping": "issue",
+        "batch_size": "10000",
+    }
 
 
 def populate_es_transform_queue(
@@ -228,4 +241,25 @@ with airflow.DAG(
             endpoint="/es-transform-replicaset/delete",
         )
         >> resize_pool_wcfg("down", config["node_pool"], to_size=0)
+        >> run_gh_workflow(
+            repo_name="quine-sh/es-crud-service",
+            workflow="eks_manual_op_apply.yaml",
+            ref="main",
+            inputs=es_crud_service_issues_inputs("insert"),
+            u_id="insert",
+        )
+        >> run_gh_workflow(
+            repo_name="quine-sh/es-crud-service",
+            workflow="eks_manual_op_apply.yaml",
+            ref="main",
+            inputs=es_crud_service_issues_inputs("update"),
+            u_id="update",
+        )
+        >> run_gh_workflow(
+            repo_name="quine-sh/es-crud-service",
+            workflow="eks_manual_op_apply.yaml",
+            ref="main",
+            inputs=es_crud_service_issues_inputs("delete"),
+            u_id="delete",
+        )
     )
