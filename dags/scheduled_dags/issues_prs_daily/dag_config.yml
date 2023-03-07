@@ -11,7 +11,7 @@ envs:
   dev:
     dag_is_paused_upon_creation: True
     dag_schedule_interval: "0 8 * * *"
-    dag_catchup: False
+    dag_catchup: True
     dag_name_gql_issue_node_ids: "env_dev_subtask_gql_issue_node_ids"
     dag_name_gql_issue_metadata: "env_dev_subtask_gql_issue_metadata"
     dag_name_gql_pr_metadata: "env_dev_subtask_gql_pr_metadata"
@@ -22,7 +22,7 @@ envs:
   prod:
     dag_is_paused_upon_creation: True
     dag_schedule_interval: "0 8 * * *"
-    dag_catchup: False
+    dag_catchup: True
     dag_name_gql_issue_node_ids: "env_prod_subtask_gql_issue_node_ids"
     dag_name_gql_issue_metadata: "env_prod_subtask_gql_issue_metadata"
     dag_name_gql_pr_metadata: "env_prod_subtask_gql_pr_metadata"
