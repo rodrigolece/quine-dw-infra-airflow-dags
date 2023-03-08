@@ -23,8 +23,8 @@ RETRY_DELAY = datetime.timedelta(minutes=10)
 SKIPPED_AS_SUCCESS = False  # Not used
 
 
-NODES_NUMBER = 5
-PODS_NUMBER = 5
+NODES_NUMBER = 2
+PODS_NUMBER = 2
 
 
 # def populate_queue_from_table(topic_id: str, table_name: str):
@@ -78,7 +78,7 @@ with airflow.DAG(
         endpoint=f"/populate-queue-from-table/devrank-lang-topics/{TOPIC_ID}",
         params={"psk": CR_PSK, "source_table": f"devrank.{SOURCE_TABLE}"},
         config=config,
-        u_id=f"from_devrank.{SOURCE_TABLE}",
+        # u_id=f"from_devrank.{SOURCE_TABLE}",
     )
 
     await_queue = await_queue_exhaustion(
