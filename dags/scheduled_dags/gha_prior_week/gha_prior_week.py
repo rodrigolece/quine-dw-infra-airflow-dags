@@ -84,6 +84,21 @@ with airflow.DAG(
         )
         task_groups[taskg.group_id] = taskg
 
+    with TaskGroup(group_id="serving_prod_dataset"):
+        kwargs = {
+            "dataset": "serving_prod",
+            "config": config,
+        }
+
+        # pylint: disable=expression-not-assigned
+        (
+            run_sql_update(query_name="github_prs_by_user", **kwargs)
+            >> run_sql_update(
+                query_name="github_stargazers_cumulative_weekly_by_repo", **kwargs
+            )
+        )
+        task_groups[taskg.group_id] = taskg
+
     with TaskGroup(group_id="misc_dataset"):
         run_sql_update(
             dataset="scraper",
@@ -102,5 +117,6 @@ with airflow.DAG(
         # make_sleep_task(num_seconds=random.randint(0, 600))
         task_groups["detail_dataset"]
         >> task_groups["current_dataset"]
+        >> task_groups["serving_prod_dataset"]
         >> task_groups["misc_dataset"]
     )
