@@ -79,8 +79,8 @@ with airflow.DAG(
 
     await_queue = await_queue_exhaustion(
         subscription_id=config["queue_sub_id"],
-        poke_interval=5,
-        empty_for=4,
+        poke_interval=6,
+        empty_for=5,
         task_id="await_devrank_job_queue_finish",
         config=config,
     )
