@@ -45,24 +45,36 @@ with airflow.DAG(
 
     # LARGER TASK SPECS
     RS_NAME = "devrank_language_topics"
-    SOURCE_TABLE = "source_pagination_langs_topics"
+    SOURCE_TABLE_FIRST_PASS = "source_pagination_github"
+    SOURCE_TABLE_SECOND_PASS = "source_pagination_langs_topics"
     TOPIC_ID = config["queue_topic_id"]
     # NB: the topic name lang-topics (lang is singular) is not a mistake, there are inconsistent names throughout
+    NUM_DAYS_PRIOR = 6
 
-    update_pagination_source = run_sql_update(
-        dataset="devrank",
-        query_name=SOURCE_TABLE,
-        config=config,
-        num_days_prior=6,
-        param_num_days_prior=True,
-    )
+    src_tab_update_kwargs = {
+        "dataset": "devrank",
+        "config": config,
+        "num_days_prior": NUM_DAYS_PRIOR,
+        "param_num_days_prior": True,
+    }
 
-    populate_queue = populate_queue_generic(
+    # TODO: make sure that populate endpoint is safe when the source table is empty
+    # (this can happen when the number of days since the last run < num_days_prior)
+    populate_queue_first_pass = populate_queue_generic(
         TOPIC_ID,
         endpoint=f"/populate-queue-from-table/devrank-lang-topics/{TOPIC_ID}",
-        params={"psk": CR_PSK, "source_table": f"devrank.{SOURCE_TABLE}"},
+        params={"psk": CR_PSK, "source_table": f"devrank.{SOURCE_TABLE_FIRST_PASS}"},
         config=config,
-        # u_id=f"from_devrank.{SOURCE_TABLE}",
+        u_id="first-pass",
+    )
+
+    # Same check as above
+    populate_queue_second_pass = populate_queue_generic(
+        TOPIC_ID,
+        endpoint=f"/populate-queue-from-table/devrank-lang-topics/{TOPIC_ID}",
+        params={"psk": CR_PSK, "source_table": f"devrank.{SOURCE_TABLE_SECOND_PASS}"},
+        config=config,
+        u_id="second-pass",
     )
 
     await_queue = await_queue_exhaustion(
@@ -92,11 +104,14 @@ with airflow.DAG(
         run_sql_update(
             dataset="devrank", query_name="authorship_by_repos", config=config
         )
-        >> update_pagination_source
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> make_sleep_task(num_seconds=30)
-        >> populate_queue
         >> create_rs
+        >> run_sql_update(query_name=SOURCE_TABLE_FIRST_PASS, **src_tab_update_kwargs)
+        >> populate_queue_first_pass
+        >> make_sleep_task(num_seconds=60)
+        >> run_sql_update(query_name=SOURCE_TABLE_SECOND_PASS, **src_tab_update_kwargs)
+        >> populate_queue_second_pass
         >> make_sleep_task(
             num_seconds=300
         )  # can take a few minutes for the monitoring service to notice messages
