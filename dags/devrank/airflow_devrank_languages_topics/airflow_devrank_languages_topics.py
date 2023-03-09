@@ -27,30 +27,13 @@ NODES_NUMBER = 2
 PODS_NUMBER = 2
 
 
-# def populate_queue_from_table(topic_id: str, table_name: str):
-#     return SimpleHttpOperator(
-#         task_id=f"populate_devrank_queue_{topic_id}_from_devrank.{table_name}",
-#         doc_md=f"Populate Devrank's Pub/Sub queue '{topic_id}' with 'devrank.{table_name}'",
-#         http_conn_id=config["cloudrun_dw_admin_http_conn_id"],
-#         endpoint=f"/populate-queue-from-table/devrank-lang-topics/{topic_id}",
-#         # NB: lang-topics above is not a mistake, there are inconsistent names throughout
-#         method="GET",
-#         data={
-#             "psk": CR_PSK,
-#             "source_table": f"devrank.{table_name}",
-#         },
-#         headers={
-#             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
-#         },
-#     )
-
-
 with airflow.DAG(
     config["dag_name"],
     "catchup=False",
     is_paused_upon_creation=config["dag_is_paused_upon_creation"],
     start_date=datetime.datetime(2023, 3, 6),
     schedule_interval=None,
+    max_active_runs=1,
     default_args={
         "owner": OWNER,
         "retries": RETRIES,
@@ -62,29 +45,42 @@ with airflow.DAG(
 
     # LARGER TASK SPECS
     RS_NAME = "devrank_language_topics"
-    SOURCE_TABLE = "source_pagination_langs_topics"
+    SOURCE_TABLE_FIRST_PASS = "source_pagination_github"
+    SOURCE_TABLE_SECOND_PASS = "source_pagination_langs_topics"
     TOPIC_ID = config["queue_topic_id"]
+    # NB: the topic name lang-topics (lang is singular) is not a mistake, there are inconsistent names throughout
+    NUM_DAYS_PRIOR = 6
 
-    update_pagination_source = run_sql_update(
-        dataset="devrank",
-        query_name=SOURCE_TABLE,
-        config=config,
-        num_days_prior=6,
-        param_num_days_prior=True,
-    )
+    src_tab_update_kwargs = {
+        "dataset": "devrank",
+        "config": config,
+        "num_days_prior": NUM_DAYS_PRIOR,
+        "param_num_days_prior": True,
+    }
 
-    populate_queue = populate_queue_generic(
+    # TODO: make sure that populate endpoint is safe when the source table is empty
+    # (this can happen when the number of days since the last run < num_days_prior)
+    populate_queue_first_pass = populate_queue_generic(
         TOPIC_ID,
         endpoint=f"/populate-queue-from-table/devrank-lang-topics/{TOPIC_ID}",
-        params={"psk": CR_PSK, "source_table": f"devrank.{SOURCE_TABLE}"},
+        params={"psk": CR_PSK, "source_table": f"devrank.{SOURCE_TABLE_FIRST_PASS}"},
         config=config,
-        # u_id=f"from_devrank.{SOURCE_TABLE}",
+        u_id="first-pass",
+    )
+
+    # Same check as above
+    populate_queue_second_pass = populate_queue_generic(
+        TOPIC_ID,
+        endpoint=f"/populate-queue-from-table/devrank-lang-topics/{TOPIC_ID}",
+        params={"psk": CR_PSK, "source_table": f"devrank.{SOURCE_TABLE_SECOND_PASS}"},
+        config=config,
+        u_id="second-pass",
     )
 
     await_queue = await_queue_exhaustion(
         subscription_id=config["queue_sub_id"],
-        poke_interval=5,
-        empty_for=4,
+        poke_interval=6,
+        empty_for=5,
         task_id="await_devrank_job_queue_finish",
         config=config,
     )
@@ -108,11 +104,14 @@ with airflow.DAG(
         run_sql_update(
             dataset="devrank", query_name="authorship_by_repos", config=config
         )
-        >> update_pagination_source
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> make_sleep_task(num_seconds=30)
-        >> populate_queue
         >> create_rs
+        >> run_sql_update(query_name=SOURCE_TABLE_FIRST_PASS, **src_tab_update_kwargs)
+        >> populate_queue_first_pass
+        >> make_sleep_task(num_seconds=60)
+        >> run_sql_update(query_name=SOURCE_TABLE_SECOND_PASS, **src_tab_update_kwargs)
+        >> populate_queue_second_pass
         >> make_sleep_task(
             num_seconds=300
         )  # can take a few minutes for the monitoring service to notice messages
