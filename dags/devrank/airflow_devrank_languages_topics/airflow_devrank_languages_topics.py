@@ -27,30 +27,13 @@ NODES_NUMBER = 2
 PODS_NUMBER = 2
 
 
-# def populate_queue_from_table(topic_id: str, table_name: str):
-#     return SimpleHttpOperator(
-#         task_id=f"populate_devrank_queue_{topic_id}_from_devrank.{table_name}",
-#         doc_md=f"Populate Devrank's Pub/Sub queue '{topic_id}' with 'devrank.{table_name}'",
-#         http_conn_id=config["cloudrun_dw_admin_http_conn_id"],
-#         endpoint=f"/populate-queue-from-table/devrank-lang-topics/{topic_id}",
-#         # NB: lang-topics above is not a mistake, there are inconsistent names throughout
-#         method="GET",
-#         data={
-#             "psk": CR_PSK,
-#             "source_table": f"devrank.{table_name}",
-#         },
-#         headers={
-#             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
-#         },
-#     )
-
-
 with airflow.DAG(
     config["dag_name"],
     "catchup=False",
     is_paused_upon_creation=config["dag_is_paused_upon_creation"],
     start_date=datetime.datetime(2023, 3, 6),
     schedule_interval=None,
+    max_active_runs=1,
     default_args={
         "owner": OWNER,
         "retries": RETRIES,
@@ -64,6 +47,7 @@ with airflow.DAG(
     RS_NAME = "devrank_language_topics"
     SOURCE_TABLE = "source_pagination_langs_topics"
     TOPIC_ID = config["queue_topic_id"]
+    # NB: the topic name lang-topics (lang is singular) is not a mistake, there are inconsistent names throughout
 
     update_pagination_source = run_sql_update(
         dataset="devrank",
