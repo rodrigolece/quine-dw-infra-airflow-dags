@@ -77,6 +77,10 @@ with airflow.DAG(
             # >> run_sql_update(query_name="monitoring_github_commits", **kwargs)
             # expensive, and can be done on-demand before a RECLES run
             >> run_sql_update(query_name="monitoring_github_tables", **kwargs)
+            # The monitoring table used in the GQL scrapers of issues and PRs (num_days_prior is ignored)
+            >> run_sql_update(query_name="monitoring_github_issue_nodes", **kwargs)
+            >> run_sql_update(query_name="monitoring_github_issues", **kwargs)
+            >> run_sql_update(query_name="monitoring_github_prs", **kwargs)
         )
         task_groups[taskg.group_id] = taskg
 
