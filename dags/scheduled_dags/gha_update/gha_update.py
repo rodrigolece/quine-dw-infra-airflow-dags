@@ -21,14 +21,22 @@ RETRY_DELAY = datetime.timedelta(minutes=10)
 
 @task(task_id="get_is_daily_value", provide_context=True)
 def get_is_daily_value_from_conf(**context):
-    data_interval_start = context["ds"]  # pendulum.DateTime
-    day_of_week = int(data_interval_start.format("d"))
+    conf = context["dag_run"].conf or {}
 
-    if day_of_week in (2, 3, 5, 6):
-        is_daily, num_days_prior = True, 1
+    if "is_daily" not in conf:
+        data_interval_start = context["ds"]  # pendulum.DateTime
+        day_of_week = int(data_interval_start.format("d"))
 
-    else:  # 0 (or 7, it doesn't matter) and 4
-        is_daily, num_days_prior = False, 6
+        if day_of_week in (2, 3, 5, 6):
+            is_daily, num_days_prior = True, 1
+
+        else:  # 0 (or 7, it doesn't matter) and 4
+            is_daily, num_days_prior = False, 6
+
+    else:
+        is_daily = conf["is_daily"]
+        default_days = 1 if is_daily else 6
+        num_days_prior = conf.get("num_days_prior", default_days)
 
     Variable.set("is_daily", is_daily)
     Variable.set("num_days_prior", num_days_prior)
