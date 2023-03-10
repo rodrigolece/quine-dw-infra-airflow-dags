@@ -1,4 +1,5 @@
 import datetime
+import logging
 import random
 
 import airflow
@@ -11,16 +12,23 @@ from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.misc import make_sleep_task
 from airflow_utils.skip_utils import skip_if_specified
 
-
 config = get_dag_config(__file__)
 # AIRFLOW SETUP
 OWNER = "ML team"
 RETRIES = 1
 RETRY_DELAY = datetime.timedelta(minutes=10)
 
+# --------- Variable configuration
+
 
 @task(task_id="get_is_daily_value", provide_context=True)
 def get_is_daily_value_from_conf(**context):
+    """
+    Get the script input parameters from config -> Variables:
+        * num_days_prior: how many prior days to scan when updating from GHA
+        * is_daily: whether to hit the table (view) of a single day in GHA and hence incur much
+          less cost than the monthly views (is_daily=False).
+    """
     conf = context["dag_run"].conf or {}
 
     if "is_daily" not in conf:
@@ -35,12 +43,24 @@ def get_is_daily_value_from_conf(**context):
 
     else:
         is_daily = conf["is_daily"]
-        default_days = 1 if is_daily else 6
-        num_days_prior = conf.get("num_days_prior", default_days)
+        num_days_prior = 1 if is_daily else 6
 
-    Variable.set("is_daily", is_daily)
-    Variable.set("num_days_prior", num_days_prior)
+    if "num_days_prior" in conf:
+        num_days_prior = conf["num_days_prior"]
+        if num_days_prior > 1 and is_daily:
+            logging.warning("Cannot set num_days_prior > 1 for is_daily run")
+            num_days_prior = 1
 
+    Variable.set(config["variable_is_daily"], is_daily)
+    Variable.set(config["variable_num_days_prior"], num_days_prior)
+
+
+# Create convenience templates for retrieving the value of these variables
+VAR_TEMPLATE_NUM_DAYS_PRIOR = f"{{{{ var.value.{config['variable_num_days_prior']} }}}}"
+VAR_TEMPLATE_IS_DAILY = f"{{{{ var.value.{config['variable_is_daily']} }}}}"
+
+
+# --------- DAG definition
 
 with airflow.DAG(
     config["dag_name"],
@@ -63,8 +83,8 @@ with airflow.DAG(
         kwargs = {
             "dataset": "detail",
             "config": config,
-            "num_days_prior": Variable.get("num_days_prior"),
-            "is_daily": Variable.get("is_daily"),
+            "num_days_prior": VAR_TEMPLATE_NUM_DAYS_PRIOR,
+            "is_daily": VAR_TEMPLATE_IS_DAILY,
         }
 
         # pylint: disable=expression-not-assigned
@@ -84,8 +104,8 @@ with airflow.DAG(
         kwargs = {
             "dataset": "current",
             "config": config,
-            "num_days_prior": Variable.get("num_days_prior"),
-            "is_daily": Variable.get("is_daily"),
+            "num_days_prior": VAR_TEMPLATE_NUM_DAYS_PRIOR,
+            "is_daily": VAR_TEMPLATE_IS_DAILY,
         }
 
         # pylint: disable=expression-not-assigned
@@ -116,9 +136,7 @@ with airflow.DAG(
         # pylint: disable=expression-not-assigned
         (
             run_sql_update(query_name="github_prs_by_user", **kwargs)
-            >> run_sql_update(
-                query_name="github_stargazers_cumulative_weekly_by_repo", **kwargs
-            )
+            >> run_sql_update(query_name="github_stargazers_cumulative_weekly_by_repo", **kwargs)
         )
         task_groups[taskg.group_id] = taskg
 
@@ -127,7 +145,7 @@ with airflow.DAG(
             dataset="scraper",
             query_name="bad_repos",
             config=config,
-            num_days_prior=Variable.get("num_days_prior"),
+            num_days_prior=VAR_TEMPLATE_NUM_DAYS_PRIOR,
             is_daily=False,
         )
         task_groups[taskg.group_id] = taskg
