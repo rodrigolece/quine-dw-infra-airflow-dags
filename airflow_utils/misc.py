@@ -8,11 +8,32 @@ CR_PSK = "2d1haXDq5mtlkPk8FTHS8SpMbmTTLsAS3z4dTGc8sAYHiIQqx6ibaO98KUH6pbaq"
 _IX_SLEEP_TASKS = 0
 
 
-def make_sleep_task(num_seconds: int, doc_md: str = ""):
+def make_sleep_task(num_seconds: int, doc_md: str = "") -> BashOperator:
+    """
+    Return a Task which sleeps for the specified num_seconds.
+    """
     global _IX_SLEEP_TASKS
     task = BashOperator(
         task_id=f"delay_{_IX_SLEEP_TASKS}_{num_seconds}s",
         bash_command=f"sleep {num_seconds}s",
+        doc_md=doc_md,
+    )
+    _IX_SLEEP_TASKS += 1
+    return task
+
+
+def make_sleep_task_random(num_seconds_max: int, doc_md: str = "") -> BashOperator:
+    """
+    Return a Task which sleeps for a random number in the (integral) interval [1, num_seconds_max].
+
+    This is superior to creating `make_sleep_task` with a random number generated in python since
+    the latter will be effectively a new task every time the DAG is run.
+    """
+    global _IX_SLEEP_TASKS
+    assert num_seconds_max < 32767, "cannot use for max seconds >= 32767"
+    task = BashOperator(
+        task_id=f"delay_{_IX_SLEEP_TASKS}_rand_{num_seconds_max}s",
+        bash_command=f"sleep $((1 + $RANDOM % {num_seconds_max}))",
         doc_md=doc_md,
     )
     _IX_SLEEP_TASKS += 1

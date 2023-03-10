@@ -1,6 +1,5 @@
 import datetime
 import logging
-import random
 
 import airflow
 from airflow.decorators import task
@@ -9,7 +8,7 @@ from airflow.utils.task_group import TaskGroup
 
 from airflow_utils.bq_utils import run_sql_update
 from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.misc import make_sleep_task
+from airflow_utils.misc import make_sleep_task_random
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
@@ -32,8 +31,10 @@ def get_is_daily_value_from_conf(**context):
     conf = context["dag_run"].conf or {}
 
     if "is_daily" not in conf:
-        data_interval_start = context["ds"]  # pendulum.DateTime
-        day_of_week = int(data_interval_start.format("d"))
+        data_interval_start = context["ds"]  # not pendulum.DateTime, string yyyy-mm-dd
+        day_of_week = (
+            datetime.date.weekday(datetime.datetime.strptime(data_interval_start, "%Y-%m-%d")) + 1
+        )
 
         if day_of_week in (2, 3, 5, 6):
             is_daily, num_days_prior = True, 1
@@ -127,7 +128,7 @@ with airflow.DAG(
         )
         task_groups[taskg.group_id] = taskg
 
-    with TaskGroup(group_id="serving_prod_dataset"):
+    with TaskGroup(group_id="serving_prod_dataset") as taskg:
         kwargs = {
             "dataset": "serving_prod",
             "config": config,
@@ -140,7 +141,7 @@ with airflow.DAG(
         )
         task_groups[taskg.group_id] = taskg
 
-    with TaskGroup(group_id="misc_dataset"):
+    with TaskGroup(group_id="misc_dataset") as taskg:
         run_sql_update(
             dataset="scraper",
             query_name="bad_repos",
@@ -154,8 +155,12 @@ with airflow.DAG(
     # --------------------
 
     # pylint: disable=expression-not-assigned
+    doc_sleep = (
+        "Random sleep task to avoid CREATE OR REPLACE temp.table_name "
+        + "errors when exactly 24 hours apart"
+    )
     (
-        make_sleep_task(num_seconds=random.randint(0, 600))
+        make_sleep_task_random(num_seconds_max=600, doc_md=doc_sleep)
         >> get_is_daily_value_from_conf()
         >> task_groups["detail_dataset"]
         >> task_groups["current_dataset"]
