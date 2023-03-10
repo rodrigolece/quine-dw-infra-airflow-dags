@@ -2,6 +2,8 @@ import datetime
 import random
 
 import airflow
+from airflow.decorators import task
+from airflow.models import Variable
 from airflow.utils.task_group import TaskGroup
 
 from airflow_utils.bq_utils import run_sql_update
@@ -15,14 +17,28 @@ config = get_dag_config(__file__)
 OWNER = "ML team"
 RETRIES = 1
 RETRY_DELAY = datetime.timedelta(minutes=10)
-SKIPPED_AS_SUCCESS = False  # Not used
+
+
+@task(task_id="get_is_daily_value", provide_context=True)
+def get_is_daily_value_from_conf(**context):
+    data_interval_start = context["ds"]  # pendulum.DateTime
+    day_of_week = int(data_interval_start.format("d"))
+
+    if day_of_week in (2, 3, 5, 6):
+        is_daily, num_days_prior = True, 1
+
+    else:  # 0 (or 7, it doesn't matter) and 4
+        is_daily, num_days_prior = False, 6
+
+    Variable.set("is_daily", is_daily)
+    Variable.set("num_days_prior", num_days_prior)
 
 
 with airflow.DAG(
     config["dag_name"],
     catchup=config["dag_catchup"],
     is_paused_upon_creation=config["dag_is_paused_upon_creation"],
-    start_date=datetime.datetime(2023, 3, 8),
+    start_date=datetime.datetime(2023, 3, 10),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
     default_args={
@@ -34,15 +50,13 @@ with airflow.DAG(
     },
 ) as dag:
 
-    NUM_DAYS_PRIOR = 1
-
     task_groups = {}
     with TaskGroup(group_id="detail_dataset") as taskg:
         kwargs = {
             "dataset": "detail",
             "config": config,
-            "num_days_prior": NUM_DAYS_PRIOR,
-            "is_daily": True,
+            "num_days_prior": Variable.get("num_days_prior"),
+            "is_daily": Variable.get("is_daily"),
         }
 
         # pylint: disable=expression-not-assigned
@@ -62,8 +76,8 @@ with airflow.DAG(
         kwargs = {
             "dataset": "current",
             "config": config,
-            "num_days_prior": NUM_DAYS_PRIOR,
-            "is_daily": False,
+            "num_days_prior": Variable.get("num_days_prior"),
+            "is_daily": Variable.get("is_daily"),
         }
 
         # pylint: disable=expression-not-assigned
@@ -77,7 +91,8 @@ with airflow.DAG(
             # >> run_sql_update(query_name="monitoring_github_commits", **kwargs)
             # expensive, and can be done on-demand before a RECLES run
             >> run_sql_update(query_name="monitoring_github_tables", **kwargs)
-            # The monitoring table used in the GQL scrapers of issues and PRs (num_days_prior is ignored)
+            # The monitoring table used in the GQL scrapers of issues and PRs
+            # (num_days_prior and is_daily are ignored)
             >> run_sql_update(query_name="monitoring_github_issue_nodes", **kwargs)
             >> run_sql_update(query_name="monitoring_github_issues", **kwargs)
             >> run_sql_update(query_name="monitoring_github_prs", **kwargs)
@@ -104,7 +119,7 @@ with airflow.DAG(
             dataset="scraper",
             query_name="bad_repos",
             config=config,
-            num_days_prior=NUM_DAYS_PRIOR,
+            num_days_prior=Variable.get("num_days_prior"),
             is_daily=False,
         )
         task_groups[taskg.group_id] = taskg
@@ -115,6 +130,7 @@ with airflow.DAG(
     # pylint: disable=expression-not-assigned
     (
         make_sleep_task(num_seconds=random.randint(0, 600))
+        >> get_is_daily_value_from_conf()
         >> task_groups["detail_dataset"]
         >> task_groups["current_dataset"]
         >> task_groups["serving_prod_dataset"]
