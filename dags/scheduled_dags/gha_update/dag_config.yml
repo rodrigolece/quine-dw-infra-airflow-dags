@@ -10,7 +10,7 @@ dag_name: "gha_update"
 envs:
   dev:
     dag_is_paused_upon_creation: True
-    dag_schedule_interval: null
+    dag_schedule_interval: "15 4 * * *"
     dag_catchup: False
     cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
