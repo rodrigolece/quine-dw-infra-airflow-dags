@@ -9,6 +9,7 @@ from airflow_utils.gcp_admin_utils import (
     create_replicaset,
     delete_replicaset,
     populate_queue_generic,
+    purge_queue_for_job,
     resize_pool,
 )
 from airflow_utils.misc import CR_PSK, make_sleep_task
@@ -101,7 +102,8 @@ with airflow.DAG(
 
     # pylint: disable=expression-not-assigned
     (
-        run_sql_update(
+        purge_queue_for_job(job_type=RS_NAME, config=config)
+        >> run_sql_update(
             dataset="devrank", query_name="authorship_by_repos", config=config
         )
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
@@ -109,7 +111,7 @@ with airflow.DAG(
         >> create_rs
         >> run_sql_update(query_name=SOURCE_TABLE_FIRST_PASS, **src_tab_update_kwargs)
         >> populate_queue_first_pass
-        >> make_sleep_task(num_seconds=60)
+        >> make_sleep_task(num_seconds=30)
         >> run_sql_update(query_name=SOURCE_TABLE_SECOND_PASS, **src_tab_update_kwargs)
         >> populate_queue_second_pass
         >> make_sleep_task(
