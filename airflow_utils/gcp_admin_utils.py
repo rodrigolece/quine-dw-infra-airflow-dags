@@ -139,7 +139,7 @@ def populate_queue_generic(
     """
     u_id = "_" + u_id if u_id else ""
     return SimpleHttpOperator(
-        task_id=f"populate_queue_{topic_id}_{u_id}",
+        task_id=f"populate_queue_{topic_id}_{u_id}",  # FIXME: remove '_' between topic_id and u_id
         doc_md=f"Populate the queue '{topic_id}'{doc_md_addl}",
         http_conn_id=config["cloudrun_dw_admin_http_conn_id"],
         endpoint=endpoint,
@@ -149,6 +149,40 @@ def populate_queue_generic(
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
         },
         trigger_rule=trigger_rule,
+    )
+
+
+def purge_queue_for_job(
+    job_type: str,
+    config: Dict,
+    u_id: str = None,
+):
+    """
+    Purge the queue that corresponds to the selected 'job_type'.
+
+    NB: The corresponding subscription ID is configured in 'dw-infra-gcp-admin'
+    as part of the job_environments.
+
+    Arguments
+    ---------
+    job_type: str
+        A valid job type name as found inside 'kube_admin/job_configs/root.py'
+    config: Dict
+        The specific DAG's config dictionary (for defining auth token, http_conn_id)
+    u_id: str
+        A unique ID as a suffix for the task_id (optional, avoid name clashes)
+    """
+    u_id = "_" + u_id if u_id else ""
+    return SimpleHttpOperator(
+        task_id=f"purge_queue_for_job_{job_type}{u_id}",
+        doc_md=f"Purge the queue associated to the job type '{job_type}'",
+        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],
+        endpoint=f"/purge_job_queue/{job_type}",
+        method="GET",
+        data={"psk": CR_PSK},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
     )
 
 
@@ -226,14 +260,21 @@ def gcs_copy_files(
         http_conn_id=config["cloudrun_dw_admin_http_conn_id"],
         endpoint=f"/gcs-copy-files",
         method="GET",
-        data={"psk": CR_PSK, "bucket": bucket, "path_from": path_from, "path_to": path_to},
+        data={
+            "psk": CR_PSK,
+            "bucket": bucket,
+            "path_from": path_from,
+            "path_to": path_to,
+        },
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
         },
     )
 
 
-def get_auth_token_cloud_run(host: str, task_id: str, display_name: Optional[str] = None):
+def get_auth_token_cloud_run(
+    host: str, task_id: str, display_name: Optional[str] = None
+):
     """
     Get an Auth0 token to authenticate to a Cloud Run service. The token will expire after 1 hour.
 
