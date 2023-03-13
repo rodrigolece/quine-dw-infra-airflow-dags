@@ -56,9 +56,17 @@ def get_is_daily_value_from_conf(**context):
     Variable.set(config["variable_num_days_prior"], num_days_prior)
 
 
-# Create convenience templates for retrieving the value of these variables
-VAR_TEMPLATE_NUM_DAYS_PRIOR = f"{{{{ var.value.{config['variable_num_days_prior']} }}}}"
-VAR_TEMPLATE_IS_DAILY = f"{{{{ var.value.{config['variable_is_daily']} }}}}"
+def make_kwargs(dataset: str, **overrides):
+    """Make keyword arguments for `run_sql_update` calls"""
+    kwargs = {
+        "dataset": dataset,
+        "config": config,
+        "num_days_prior": f"{{{{ var.value.{config['variable_num_days_prior']} }}}}",
+        "is_daily": f"{{{{ var.value.{config['variable_is_daily']} }}}}",
+    }
+    for key, value in overrides.items():
+        kwargs[key] = value
+    return kwargs
 
 
 # --------- DAG definition
@@ -81,12 +89,7 @@ with airflow.DAG(
 
     task_groups = {}
     with TaskGroup(group_id="detail_dataset") as taskg:
-        kwargs = {
-            "dataset": "detail",
-            "config": config,
-            "num_days_prior": VAR_TEMPLATE_NUM_DAYS_PRIOR,
-            "is_daily": VAR_TEMPLATE_IS_DAILY,
-        }
+        kwargs = make_kwargs("detail")
 
         # pylint: disable=expression-not-assigned
         (
@@ -98,16 +101,15 @@ with airflow.DAG(
             >> run_sql_update(query_name="github_repos_from_forks", **kwargs)
             >> run_sql_update(query_name="github_push_events", **kwargs)
             >> run_sql_update(query_name="github_issue_events", **kwargs)
+            >> run_sql_update(query_name="github_issue_pr_comments", **kwargs)
+            >> run_sql_update(
+                query_name="github_issue_pr_comment_aggregates", **make_kwargs("_internal")
+            )
         )
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="current_dataset") as taskg:
-        kwargs = {
-            "dataset": "current",
-            "config": config,
-            "num_days_prior": VAR_TEMPLATE_NUM_DAYS_PRIOR,
-            "is_daily": VAR_TEMPLATE_IS_DAILY,
-        }
+        kwargs = make_kwargs("current")
 
         # pylint: disable=expression-not-assigned
         (
@@ -142,13 +144,7 @@ with airflow.DAG(
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="misc_dataset") as taskg:
-        run_sql_update(
-            dataset="scraper",
-            query_name="bad_repos",
-            config=config,
-            num_days_prior=VAR_TEMPLATE_NUM_DAYS_PRIOR,
-            is_daily=False,
-        )
+        run_sql_update(query_name="bad_repos", **make_kwargs(dataset="scraper", is_daily=False))
         task_groups[taskg.group_id] = taskg
 
     # TASK SCHEDULE GRAPH
