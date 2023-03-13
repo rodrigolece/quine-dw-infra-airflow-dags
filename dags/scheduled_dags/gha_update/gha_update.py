@@ -64,8 +64,7 @@ def make_kwargs(dataset: str, **overrides):
         "num_days_prior": f"{{{{ var.value.{config['variable_num_days_prior']} }}}}",
         "is_daily": f"{{{{ var.value.{config['variable_is_daily']} }}}}",
     }
-    for key, value in overrides.items():
-        kwargs[key] = value
+    kwargs.update(overrides)
     return kwargs
 
 
