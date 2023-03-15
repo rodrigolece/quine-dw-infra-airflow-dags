@@ -64,8 +64,15 @@ RAW_BUCKET = partial(
 PROC_BUCKET = partial(
     (GS_BUCKET + PROCESSED_BUCKETPATH_URI_FMTSTR + "/*.jsonl.gz").format, date=CUR_YYYY_MM_DD
 )
-REPO_FIELDS_INT = ["repo_id", "_id", "num_stars"]
-DATE_FIELDS = ["last_updated"]
+REPO_FIELDS_INT = [
+    "repo_id",
+    "_id",
+    "num_stars",
+    "issues_num_unassigned_starter",
+    "contributors_num_new_l30d",
+    "contributors_num_total",
+]
+DATE_FIELDS = ["last_commit_at"]
 
 
 def populate_es_transform_queue(
