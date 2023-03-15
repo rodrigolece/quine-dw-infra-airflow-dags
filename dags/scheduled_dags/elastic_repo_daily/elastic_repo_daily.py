@@ -1,9 +1,11 @@
 import datetime
+import logging
 import os
 from functools import partial
 
 import airflow
 from airflow.decorators import task
+from airflow.models import Variable
 from airflow.operators.empty import EmptyOperator
 from airflow.utils.edgemodifier import Label
 
@@ -94,15 +96,26 @@ def populate_es_transform_queue(
     )
 
 
-@task.branch(task_id="branch_if_reingestion")
-def branch_if_reingestion(**context):
+# @task.branch(task_id="branch_if_reingestion")
+# def branch_if_reingestion(**context):
+#     conf = context["dag_run"].conf or {}
+#     is_reingestion = str(conf.get("reingestion", "False")).lower() == "true"
+#     return (
+#         "cr_export_table_temp--es_index_repo_dump_insert"
+#         if not is_reingestion
+#         else "cr_run_sql__internal--es_index_repo_reingestion"
+#     )
+
+
+@task(task_id=f"get_reingestion_status", provide_context=True)
+def read_reingestion_status_from_conf(**context):
     conf = context["dag_run"].conf or {}
-    is_reingestion = str(conf.get("reingestion", "False")).lower() == "true"
-    return (
-        "cr_export_table_temp--es_index_repo_dump_insert"
-        if not is_reingestion
-        else "cr_run_sql__internal--es_index_repo_reingestion"
-    )
+    if "reingestion" not in conf:
+        logging.warning(
+            "No 'reingestion' key found in config. Found: {:s}".format(",".join(conf.keys()))
+        )
+    reingestion = conf.get("reingestion", "False")
+    Variable.set("elastic_repo_reingestion", reingestion.upper())
 
 
 # =======================================================================================
@@ -122,21 +135,15 @@ with airflow.DAG(
         "trigger_rule": "none_failed",
     },
 ) as dag:
-
-    join = EmptyOperator(task_id="join", trigger_rule="none_failed_min_one_success")
-
-    branch_instance = branch_if_reingestion()
-    # TASK SCHEDULE GRAPH
     (
-        run_sql_update_wcfg("_internal", "es_index_repo_dump")
+        read_reingestion_status_from_conf()
+        >> make_sleep_task(60, doc_md="wait for user to check reingestion status is correct.")
+        >> run_sql_update_wcfg(
+            "_internal",
+            "es_index_repo_dump",
+            reingestion="{{ var.value.elastic_repo_reingestion }}",
+        )
         >> resize_pool_wcfg("up", config["node_pool"], to_size=1)
-        >> branch_instance
-    )
-
-    # (Option 1) Daily update path
-    (
-        branch_instance
-        >> Label("default")
         >> export_dw_table_wcfg(
             "temp",
             "es_index_repo_dump_insert",
@@ -163,31 +170,6 @@ with airflow.DAG(
         >> populate_es_transform_queue(action="insert")
         >> populate_es_transform_queue(action="update")
         >> populate_es_transform_queue(action="delete")
-        >> join
-    )
-
-    # (Option 2) Complete reingestion path
-    (
-        branch_instance
-        >> Label("reingestion=true")
-        >> run_sql_update_wcfg("_internal", "es_index_repo_reingestion")
-        >> export_dw_table_wcfg(
-            "temp",
-            "es_index_repo_reingestion",
-            "JSON",
-            "GZIP",
-            RAW_BUCKET(action="insert"),
-            trigger_rule="all_success",
-        )
-        >> populate_es_transform_queue(
-            action="insert", u_id="reingestion", trigger_rule="all_success"
-        )
-        >> join
-    )
-
-    # Remaining graph tasks (run transform pod)
-    (
-        join
         >> create_replicaset_wcfg(
             display_name="es_transform",
             endpoint="/es-transform-replicaset/create",
