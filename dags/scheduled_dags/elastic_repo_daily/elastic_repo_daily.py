@@ -87,7 +87,7 @@ def populate_es_transform_queue(
     }
     return populate_queue_generic_wcfg(
         config["queue_topic_id"],
-        f"/populate-elasticsearch-preproc-queue/{config['queue_topic_id']}",
+        f"/populate-gcp-files-queue/{config['queue_topic_id']}",
         es_queue_endpoint_params,
         u_id=u_id,
         trigger_rule=trigger_rule,
