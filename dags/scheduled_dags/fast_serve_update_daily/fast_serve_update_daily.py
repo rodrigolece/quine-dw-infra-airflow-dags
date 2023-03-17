@@ -51,11 +51,11 @@ def populate_gcs_to_bt_queue(
     es_queue_endpoint_params = {
         "psk": CR_PSK,
         "bucket_source": config["queue_bucket_source"],
-        "path_source": None,
-        "path_sink": None,
-        "integer_fields": None,
-        "date_fields": None,
-        "additional_info": ''
+        "path_source": "",
+        "path_sink": "",
+        "integer_fields": "",
+        "date_fields": "",
+        "additional_info": ""
     }
     return populate_queue_generic_wcfg(
         config["queue_topic_id"],
@@ -67,14 +67,19 @@ def populate_gcs_to_bt_queue(
 
 
 # =======================================================================================
-
+# env_dev_github_stargazers_cumulative_weekly_by_repo
 table_names = [
-    "env-dev-quine-ml-data.serving_prod.github_prs_by_user",
+    "serving_prod.github_prs_by_user",
     "github_stargazers_cumulative_weekly_by_repo",
     "github_stargazer_graph_by_repo",
     "github_topic_aggregates_by_author",
     "github_topic_timeseries_by_author"
 ]
+
+bt_table_prefix = ''
+if config["current_env"] == "dev":
+    # we're not using env_dev, because some table names are too long and it's a pain to change them
+    bt_table_prefix = "dev_"
 
 with airflow.DAG(
     config["dag_name"],
@@ -98,7 +103,7 @@ with airflow.DAG(
                 table_name,
                 "CSV",
                 None,
-                f"{BUCKET}/{table_name}.csv"
+                f"{BUCKET}/{bt_table_prefix}{table_name}.csv"
             )
         export_operation >> resize_pool_wcfg("up", config["node_pool"], to_size=1)
 
