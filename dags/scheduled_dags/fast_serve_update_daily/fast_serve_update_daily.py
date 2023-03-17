@@ -69,7 +69,7 @@ def populate_gcs_to_bt_queue(
 # =======================================================================================
 
 table_names = [
-    "github_prs_by_user",
+    "env-dev-quine-ml-data.serving_prod.github_prs_by_user",
     "github_stargazers_cumulative_weekly_by_repo",
     "github_stargazer_graph_by_repo",
     "github_topic_aggregates_by_author",
