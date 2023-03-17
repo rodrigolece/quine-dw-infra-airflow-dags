@@ -79,8 +79,8 @@ BUCKET_ISSUES = config["bucket_issues"]
 ISSUES_EMB_BUCKETPATH = f"issues_bq_dump/embeddings/{CUR_YYYY_MM_DD}"
 
 # Input variables (but fixed while schema is fixed)
-REPO_FIELDS_INT = ["repo_id", "num_stars", "issue_number", "user_id"]
-DATE_FIELDS = ["date"]
+REPO_FIELDS_INT = ["repo_id", "issue_number", "num_comments"]
+DATE_FIELDS = ["opened_date"]
 
 
 def es_crud_service_issues_inputs(action: str):
