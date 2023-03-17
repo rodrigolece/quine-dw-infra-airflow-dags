@@ -1,11 +1,11 @@
 import datetime
+import logging
 import os
 from functools import partial
 
 import airflow
 from airflow.decorators import task
-from airflow.operators.empty import EmptyOperator
-from airflow.utils.edgemodifier import Label
+from airflow.models import Variable
 
 from airflow_utils.bq_utils import export_dw_table, run_sql_update
 from airflow_utils.dag_configs import get_dag_config
@@ -17,7 +17,7 @@ from airflow_utils.gcp_admin_utils import (
     populate_queue_generic,
     resize_pool,
 )
-from airflow_utils.misc import CR_PSK, make_sleep_task
+from airflow_utils.misc import CR_PSK, make_sleep_task, run_gh_workflow
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
@@ -50,20 +50,41 @@ populate_queue_generic_wcfg = partial(populate_queue_generic, config=config)
 
 CUR_YYYY_MM_DD = datetime.datetime.now().strftime("%Y-%m-%d")
 BUCKET = config["queue_bucket_source"]
-GS_BUCKET = f"gs://{BUCKET}/"
+GS_BUCKET_PATH = f"gs://{BUCKET}/"
 BUCKET_PREFIX = config["queue_bucket_source_prefix"]
 RAW_BUCKETPATH_URI_FMTSTR = os.path.join(BUCKET_PREFIX, "raw/{date:s}/{action:s}")
 PROCESSED_BUCKETPATH_URI_FMTSTR = os.path.join(BUCKET_PREFIX, "processed/{date:s}/{action:s}")
 RAW_BUCKETPATH = partial(RAW_BUCKETPATH_URI_FMTSTR.format, date=CUR_YYYY_MM_DD)
 PROC_BUCKETPATH = partial(PROCESSED_BUCKETPATH_URI_FMTSTR.format, date=CUR_YYYY_MM_DD)
 RAW_BUCKET = partial(
-    (GS_BUCKET + RAW_BUCKETPATH_URI_FMTSTR + "/*.jsonl.gz").format, date=CUR_YYYY_MM_DD
+    (GS_BUCKET_PATH + RAW_BUCKETPATH_URI_FMTSTR + "/*.jsonl.gz").format, date=CUR_YYYY_MM_DD
 )
-PROC_BUCKET = partial(
-    (GS_BUCKET + PROCESSED_BUCKETPATH_URI_FMTSTR + "/*.jsonl.gz").format, date=CUR_YYYY_MM_DD
+PROC_BUCKET_NO_EXT = partial(
+    (GS_BUCKET_PATH + PROCESSED_BUCKETPATH_URI_FMTSTR).format, date=CUR_YYYY_MM_DD
 )
-REPO_FIELDS_INT = ["repo_id", "_id", "num_stars"]
-DATE_FIELDS = ["last_updated"]
+REPO_FIELDS_INT = [
+    "repo_id",
+    "_id",
+    "num_stars",
+    "issues_num_unassigned_starter",
+    "contributors_num_new_l30d",
+    "contributors_num_total",
+]
+DATE_FIELDS = ["last_commit_at"]
+
+
+def es_crud_service_repo_inputs(action: str):
+    """
+    Generate a dict for the inputs to the `es-crud-service` workflow for the Repos index.
+    This is to populate the `inputs` argument to `run_gh_workflow` for quine-sh/es-crud-service
+    """
+    return {
+        "bucket": PROC_BUCKET_NO_EXT(action=action),
+        "action": action,
+        "index": "github-repository",
+        "mapping": "repo",
+        "batch_size": "10000",
+    }
 
 
 def populate_es_transform_queue(
@@ -94,15 +115,15 @@ def populate_es_transform_queue(
     )
 
 
-@task.branch(task_id="branch_if_reingestion")
-def branch_if_reingestion(**context):
+@task(task_id=f"get_reingestion_status", provide_context=True)
+def read_reingestion_status_from_conf(**context):
     conf = context["dag_run"].conf or {}
-    is_reingestion = str(conf.get("reingestion", "False")).lower() == "true"
-    return (
-        "cr_export_table_temp--es_index_repo_dump_insert"
-        if not is_reingestion
-        else "cr_run_sql__internal--es_index_repo_reingestion"
-    )
+    if "reingestion" not in conf:
+        logging.warning(
+            "No 'reingestion' key found in config. Found: {:s}".format(",".join(conf.keys()))
+        )
+    reingestion = conf.get("reingestion", "False")
+    Variable.set("elastic_repo_reingestion", reingestion.upper())
 
 
 # =======================================================================================
@@ -122,21 +143,15 @@ with airflow.DAG(
         "trigger_rule": "none_failed",
     },
 ) as dag:
-
-    join = EmptyOperator(task_id="join", trigger_rule="none_failed_min_one_success")
-
-    branch_instance = branch_if_reingestion()
-    # TASK SCHEDULE GRAPH
     (
-        run_sql_update_wcfg("_internal", "es_index_repo_dump")
+        read_reingestion_status_from_conf()
+        >> make_sleep_task(60, doc_md="wait for user to check reingestion status is correct.")
+        >> run_sql_update_wcfg(
+            "_internal",
+            "es_index_repo_dump",
+            reingestion="{{ var.value.elastic_repo_reingestion }}",
+        )
         >> resize_pool_wcfg("up", config["node_pool"], to_size=1)
-        >> branch_instance
-    )
-
-    # (Option 1) Daily update path
-    (
-        branch_instance
-        >> Label("default")
         >> export_dw_table_wcfg(
             "temp",
             "es_index_repo_dump_insert",
@@ -163,31 +178,6 @@ with airflow.DAG(
         >> populate_es_transform_queue(action="insert")
         >> populate_es_transform_queue(action="update")
         >> populate_es_transform_queue(action="delete")
-        >> join
-    )
-
-    # (Option 2) Complete reingestion path
-    (
-        branch_instance
-        >> Label("reingestion=true")
-        >> run_sql_update_wcfg("_internal", "es_index_repo_reingestion")
-        >> export_dw_table_wcfg(
-            "temp",
-            "es_index_repo_reingestion",
-            "JSON",
-            "GZIP",
-            RAW_BUCKET(action="insert"),
-            trigger_rule="all_success",
-        )
-        >> populate_es_transform_queue(
-            action="insert", u_id="reingestion", trigger_rule="all_success"
-        )
-        >> join
-    )
-
-    # Remaining graph tasks (run transform pod)
-    (
-        join
         >> create_replicaset_wcfg(
             display_name="es_transform",
             endpoint="/es-transform-replicaset/create",
@@ -208,9 +198,25 @@ with airflow.DAG(
             endpoint="/es-transform-replicaset/delete",
         )
         >> resize_pool_wcfg("down", config["node_pool"], to_size=0)
-        >> gcs_copy_files_wcfg(
-            BUCKET,
-            path_from=f"scout_repository/processed/{CUR_YYYY_MM_DD}",
-            path_to="scout_repository/feedme",
+        >> run_gh_workflow(
+            repo_name="quine-sh/es-crud-service",
+            workflow="eks_manual_op_apply.yaml",
+            ref="main",
+            inputs=es_crud_service_repo_inputs("insert"),
+            u_id="insert",
+        )
+        >> run_gh_workflow(
+            repo_name="quine-sh/es-crud-service",
+            workflow="eks_manual_op_apply.yaml",
+            ref="main",
+            inputs=es_crud_service_repo_inputs("update"),
+            u_id="update",
+        )
+        >> run_gh_workflow(
+            repo_name="quine-sh/es-crud-service",
+            workflow="eks_manual_op_apply.yaml",
+            ref="main",
+            inputs=es_crud_service_repo_inputs("delete"),
+            u_id="delete",
         )
     )

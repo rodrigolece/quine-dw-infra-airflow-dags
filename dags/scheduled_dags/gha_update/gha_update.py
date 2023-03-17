@@ -1,0 +1,165 @@
+import datetime
+import logging
+
+import airflow
+from airflow.decorators import task
+from airflow.models import Variable
+from airflow.utils.task_group import TaskGroup
+
+from airflow_utils.bq_utils import run_sql_update
+from airflow_utils.dag_configs import get_dag_config
+from airflow_utils.misc import make_sleep_task_random
+from airflow_utils.skip_utils import skip_if_specified
+
+config = get_dag_config(__file__)
+# AIRFLOW SETUP
+OWNER = "ML team"
+RETRIES = 1
+RETRY_DELAY = datetime.timedelta(minutes=10)
+
+# --------- Variable configuration
+
+
+@task(task_id="get_is_daily_value", provide_context=True)
+def get_is_daily_value_from_conf(**context):
+    """
+    Get the script input parameters from config -> Variables:
+        * num_days_prior: how many prior days to scan when updating from GHA
+        * is_daily: whether to hit the table (view) of a single day in GHA and hence incur much
+          less cost than the monthly views (is_daily=False).
+    """
+    conf = context["dag_run"].conf or {}
+
+    if "is_daily" not in conf:
+        data_interval_start = context["ds"]  # not pendulum.DateTime, string yyyy-mm-dd
+        day_of_week = (
+            datetime.date.weekday(datetime.datetime.strptime(data_interval_start, "%Y-%m-%d")) + 1
+        )
+
+        if day_of_week in (2, 3, 5, 6):
+            is_daily, num_days_prior = True, 1
+
+        else:  # 0 (or 7, it doesn't matter) and 4
+            is_daily, num_days_prior = False, 6
+
+    else:
+        is_daily = conf["is_daily"]
+        num_days_prior = 1 if is_daily else 6
+
+    if "num_days_prior" in conf:
+        num_days_prior = conf["num_days_prior"]
+        if num_days_prior > 1 and is_daily:
+            logging.warning("Cannot set num_days_prior > 1 for is_daily run")
+            num_days_prior = 1
+
+    Variable.set(config["variable_is_daily"], is_daily)
+    Variable.set(config["variable_num_days_prior"], num_days_prior)
+
+
+def make_kwargs(dataset: str, **overrides):
+    """Make keyword arguments for `run_sql_update` calls"""
+    kwargs = {
+        "dataset": dataset,
+        "config": config,
+        "num_days_prior": f"{{{{ var.value.{config['variable_num_days_prior']} }}}}",
+        "is_daily": f"{{{{ var.value.{config['variable_is_daily']} }}}}",
+    }
+    kwargs.update(overrides)
+    return kwargs
+
+
+# --------- DAG definition
+
+with airflow.DAG(
+    config["dag_name"],
+    catchup=config["dag_catchup"],
+    is_paused_upon_creation=config["dag_is_paused_upon_creation"],
+    start_date=datetime.datetime(2023, 3, 10),
+    schedule_interval=config["dag_schedule_interval"],
+    max_active_runs=1,
+    default_args={
+        "owner": OWNER,
+        "retries": RETRIES,
+        "retry_delay": RETRY_DELAY,
+        "pre_execute": skip_if_specified,
+        "trigger_rule": "none_failed",
+    },
+) as dag:
+
+    task_groups = {}
+    with TaskGroup(group_id="detail_dataset") as taskg:
+        kwargs = make_kwargs("detail")
+
+        # pylint: disable=expression-not-assigned
+        (
+            run_sql_update(query_name="github_user_events", **kwargs)
+            >> run_sql_update(query_name="github_pr_events", **kwargs)
+            >> run_sql_update(query_name="github_repo_events", **kwargs)
+            >> run_sql_update(query_name="github_forks", **kwargs)
+            >> run_sql_update(query_name="github_stargazers", **kwargs)
+            >> run_sql_update(query_name="github_repos_from_forks", **kwargs)
+            >> run_sql_update(query_name="github_push_events", **kwargs)
+            >> run_sql_update(query_name="github_issue_events", **kwargs)
+            >> run_sql_update(query_name="github_issue_pr_comments", **kwargs)
+            >> run_sql_update(
+                query_name="github_issue_pr_comment_aggregates", **make_kwargs("_internal")
+            )
+        )
+        task_groups[taskg.group_id] = taskg
+
+    with TaskGroup(group_id="current_dataset") as taskg:
+        kwargs = make_kwargs("current")
+
+        # pylint: disable=expression-not-assigned
+        (
+            run_sql_update(query_name="monitoring_github_users", **kwargs)
+            >> run_sql_update(query_name="github_users", **kwargs)
+            >> run_sql_update(query_name="github_repos", **kwargs)
+            >> run_sql_update(query_name="github_prs", **kwargs)
+            >> run_sql_update(query_name="github_issues", **kwargs)
+            >> run_sql_update(query_name="monitoring_github_repos", **kwargs)
+            # >> run_sql_update(query_name="monitoring_github_commits", **kwargs)
+            # expensive, and can be done on-demand before a RECLES run
+            >> run_sql_update(query_name="monitoring_github_tables", **kwargs)
+            # The monitoring table used in the GQL scrapers of issues and PRs
+            # (num_days_prior and is_daily are ignored)
+            >> run_sql_update(query_name="monitoring_github_issue_nodes", **kwargs)
+            >> run_sql_update(query_name="monitoring_github_issues", **kwargs)
+            >> run_sql_update(query_name="monitoring_github_prs", **kwargs)
+        )
+        task_groups[taskg.group_id] = taskg
+
+    with TaskGroup(group_id="serving_prod_dataset") as taskg:
+        kwargs = {
+            "dataset": "serving_prod",
+            "config": config,
+        }
+
+        # pylint: disable=expression-not-assigned
+        (
+            run_sql_update(query_name="github_prs_by_user", **kwargs)
+            >> run_sql_update(query_name="github_stargazers_cumulative_weekly_by_repo", **kwargs)
+            >> run_sql_update(query_name="serving_github_repository", **make_kwargs("_internal"))
+        )
+        task_groups[taskg.group_id] = taskg
+
+    with TaskGroup(group_id="misc_dataset") as taskg:
+        run_sql_update(query_name="bad_repos", **make_kwargs(dataset="scraper", is_daily=False))
+        task_groups[taskg.group_id] = taskg
+
+    # TASK SCHEDULE GRAPH
+    # --------------------
+
+    # pylint: disable=expression-not-assigned
+    doc_sleep = (
+        "Random sleep task to avoid CREATE OR REPLACE temp.table_name "
+        + "errors when exactly 24 hours apart"
+    )
+    (
+        make_sleep_task_random(num_seconds_max=600, doc_md=doc_sleep)
+        >> get_is_daily_value_from_conf()
+        >> task_groups["detail_dataset"]
+        >> task_groups["current_dataset"]
+        >> task_groups["serving_prod_dataset"]
+        >> task_groups["misc_dataset"]
+    )
