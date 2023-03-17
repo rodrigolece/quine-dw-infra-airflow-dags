@@ -91,58 +91,19 @@ with airflow.DAG(
         "trigger_rule": "none_failed",
     },
 ) as dag:
+    # execute these in parallel
+    for table_name in table_names:
+        export_operation = export_dw_table_wcfg(
+                "serving_prod",
+                table_name,
+                "CSV",
+                None,
+                f"{BUCKET}/{table_name}.csv"
+            )
+        export_operation >> resize_pool_wcfg("up", config["node_pool"], to_size=1)
+
     (
-        export_dw_table_wcfg(
-            "serving_prod",
-            table_names[0],
-            "CSV",
-            "GZIP",
-            # keep the same name so they get overwritten on next edit
-            # -> we don't have to care about cleanup
-            f"{BUCKET}/{table_names[0]}.csv",
-        )
-        >> export_dw_table_wcfg(
-            "serving_prod",
-            table_names[1],
-            "CSV",
-            "GZIP",
-            # keep the same name so they get overwritten on next edit
-            # -> we don't have to care about cleanup
-            f"{BUCKET}/{table_names[1]}.csv",
-            trigger_rule="all_success",
-        )
-        >> export_dw_table_wcfg(
-            "serving_prod",
-            table_names[2],
-            "CSV",
-            "GZIP",
-            # keep the same name so they get overwritten on next edit
-            # -> we don't have to care about cleanup
-            f"{BUCKET}/{table_names[2]}.csv",
-            trigger_rule="all_success",
-        )
-        >> export_dw_table_wcfg(
-            "serving_prod",
-            table_names[3],
-            "CSV",
-            "GZIP",
-            # keep the same name so they get overwritten on next edit
-            # -> we don't have to care about cleanup
-            f"{BUCKET}/{table_names[3]}.csv",
-            trigger_rule="all_success",
-        )
-        >> export_dw_table_wcfg(
-            "serving_prod",
-            table_names[0],
-            "CSV",
-            "GZIP",
-            # keep the same name so they get overwritten on next edit
-            # -> we don't have to care about cleanup
-            f"gs://{BUCKET/{table_names[0]}}.csv",
-            trigger_rule="all_success",
-        )
-        >> resize_pool_wcfg("up", config["node_pool"], to_size=1)
-        >> populate_gcs_to_bt_queue()
+        resize_pool_wcfg("up", config["node_pool"], to_size=1) >> populate_gcs_to_bt_queue()
         >> create_replicaset_wcfg(
             display_name="dw_fast_serve_bt_import",
             endpoint="/fast_serve-replicaset/create",
