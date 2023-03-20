@@ -140,6 +140,7 @@ with airflow.DAG(
             run_sql_update(query_name="github_prs_by_user", **kwargs)
             >> run_sql_update(query_name="github_stargazers_cumulative_weekly_by_repo", **kwargs)
             >> run_sql_update(query_name="serving_github_repository", **make_kwargs("_internal"))
+            >> run_sql_update(query_name="github_repository", **kwargs)
         )
         task_groups[taskg.group_id] = taskg
 
