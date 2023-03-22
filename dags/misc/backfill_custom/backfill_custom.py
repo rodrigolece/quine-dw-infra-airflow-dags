@@ -95,6 +95,7 @@ with airflow.DAG(
                 config=config,
             )
             >> BashOperator(task_id=f"delay_7200s_manual_pruned_table", bash_command=f"sleep 7200s")
+            # >> bq_utils.run_sql_insert("scraper", "github_commits", config=config)
             >> bq_utils.run_sql_delete_internal(
                 "commits_repo_sha_current", not_found_ok=False, config=config
             )  # from commits_ingestion_pr
