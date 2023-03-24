@@ -18,6 +18,7 @@ envs:
     cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
     variable_num_days_prior: "env_dev_gha_num_days_prior"
     variable_is_daily: "env_dev_gha_is_daily"
+    dag_name_i12_lang_id: "env_dev_subtask_i12_lang_id"
   prod:
     dag_is_paused_upon_creation: True
     dag_schedule_interval: "15 4 * * *"
@@ -28,3 +29,4 @@ envs:
     cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"
     variable_num_days_prior: "env_prod_gha_num_days_prior"
     variable_is_daily: "env_prod_gha_is_daily"
+    dag_name_i12_lang_id: "env_prod_subtask_i12_lang_id"
