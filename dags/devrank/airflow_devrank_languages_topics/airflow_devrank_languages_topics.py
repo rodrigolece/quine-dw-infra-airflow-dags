@@ -104,7 +104,7 @@ with airflow.DAG(
     (
         purge_queue_for_job(job_type=RS_NAME, config=config)
         >> run_sql_update(
-            dataset="devrank", query_name="authorship_by_repos", config=config
+            dataset="devrank", query_name="authorship_by_repo", config=config
         )
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> make_sleep_task(num_seconds=30)
