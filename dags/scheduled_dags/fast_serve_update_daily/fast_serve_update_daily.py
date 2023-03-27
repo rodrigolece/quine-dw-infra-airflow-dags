@@ -9,6 +9,7 @@ from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import (
     await_queue_exhaustion,
     create_replicaset,
+    purge_queue_for_job,
     delete_replicaset,
     gcs_copy_files,
     populate_queue_generic,
@@ -26,6 +27,7 @@ NODES_NUMBER = 1
 PODS_NUMBER = 3
 
 create_replicaset_wcfg = partial(create_replicaset, config=config)
+delete_replicaset_wcfg = partial(delete_replicaset, config=config)
 
 export_dw_table_wcfg = partial(export_dw_table, config=config)
 
@@ -69,11 +71,12 @@ def populate_gcs_to_bt_queue(
 # =======================================================================================
 # env_dev_github_stargazers_cumulative_weekly_by_repo
 table_names = [
-    "serving_prod.github_prs_by_user",
+    "github_prs_by_user_quine_only",
+    "github_repository_jsonify",
     "github_stargazers_cumulative_weekly_by_repo",
-    "github_stargazer_graph_by_repo",
-    "github_topic_aggregates_by_author",
-    "github_topic_timeseries_by_author"
+    # "github_stargazer_graph_by_repo",
+    # "github_topic_aggregates_by_author",
+    # "github_topic_timeseries_by_author"
 ]
 
 bt_table_prefix = ''
@@ -103,12 +106,15 @@ with airflow.DAG(
                 table_name,
                 "CSV",
                 None,
-                f"{BUCKET}/{bt_table_prefix}{table_name}.csv"
+                f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv"
             )
         export_operation >> resize_pool_wcfg("up", config["node_pool"], to_size=1)
 
     (
-        resize_pool_wcfg("up", config["node_pool"], to_size=1) >> populate_gcs_to_bt_queue()
+
+        purge_coll("small", current_env)
+        >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config)
+        >> resize_pool_wcfg("up", config["node_pool"], to_size=1) >> populate_gcs_to_bt_queue()
         >> create_replicaset_wcfg(
             display_name="dw_fast_serve_bt_import",
             endpoint="/fast_serve-replicaset/create",
@@ -120,6 +126,10 @@ with airflow.DAG(
             poke_interval=4,
             empty_for=3,
             task_id="await_gcs_to_bt_queue_finish",
+        )
+        >> delete_replicaset_wcfg(
+            display_name="dw_fast_serve_bt_import",
+            endpoint="/fast_serve-replicaset/create"
         )
         >> resize_pool_wcfg("down", config["node_pool"], to_size=0)
     )

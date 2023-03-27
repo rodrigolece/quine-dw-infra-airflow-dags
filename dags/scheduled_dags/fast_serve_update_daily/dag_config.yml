@@ -19,6 +19,7 @@ envs:
     queue_bucket_source: "env-dev-fast-serve-bt-import-source"
     current_env: "dev"
 
+    k8s_job_config_name: "fast_serve_bt_import"
     queue_topic_id: "env-dev-fast-serve-bt-import"
     queue_sub_id: "env-dev-fast-serve-bt-import-sub"
     node_pool: "env-dev-pool-fast-serve-bt-import"
@@ -34,6 +35,7 @@ envs:
     queue_bucket_source: "env-prod-bt-import-source"
     current_env: "prod"
 
+    k8s_job_config_name: "fast_serve_bt_import"
     queue_topic_id: "env-prod-fast-serve-bt-import"
     queue_sub_id: "env-prod-fast-serve-bt-import-sub"
     node_pool: "env-prod-pool-fast-serve-gcs-to-bt"
