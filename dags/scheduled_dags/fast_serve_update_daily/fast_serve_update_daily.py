@@ -2,17 +2,16 @@ import datetime
 from functools import partial
 import airflow
 
-from airflow.models import Variable
-from airflow.providers.http.operators.http import SimpleHttpOperator
 from airflow_utils.bq_utils import export_dw_table, run_sql_update
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import (
     await_queue_exhaustion,
     create_replicaset,
+    purge_queue_for_job,
     delete_replicaset,
     gcs_copy_files,
     populate_queue_generic,
-    resize_pool,
+    resize_pool, purge_collection, empty_gcs_bucket,
 )
 from airflow_utils.misc import CR_PSK, make_sleep_task
 from airflow_utils.skip_utils import skip_if_specified
@@ -26,6 +25,7 @@ NODES_NUMBER = 1
 PODS_NUMBER = 3
 
 create_replicaset_wcfg = partial(create_replicaset, config=config)
+delete_replicaset_wcfg = partial(delete_replicaset, config=config)
 
 export_dw_table_wcfg = partial(export_dw_table, config=config)
 
@@ -51,11 +51,11 @@ def populate_gcs_to_bt_queue(
     es_queue_endpoint_params = {
         "psk": CR_PSK,
         "bucket_source": config["queue_bucket_source"],
-        "path_source": None,
-        "path_sink": None,
-        "integer_fields": None,
-        "date_fields": None,
-        "additional_info": ''
+        "path_source": "",
+        "path_sink": "",
+        "integer_fields": "",
+        "date_fields": "",
+        "additional_info": ""
     }
     return populate_queue_generic_wcfg(
         config["queue_topic_id"],
@@ -67,14 +67,20 @@ def populate_gcs_to_bt_queue(
 
 
 # =======================================================================================
-
+# env_dev_github_stargazers_cumulative_weekly_by_repo
 table_names = [
-    "env-dev-quine-ml-data.serving_prod.github_prs_by_user",
+    "github_prs_by_user_quine_only",
+    "github_repository_jsonify",
     "github_stargazers_cumulative_weekly_by_repo",
-    "github_stargazer_graph_by_repo",
-    "github_topic_aggregates_by_author",
-    "github_topic_timeseries_by_author"
+    # "github_stargazer_graph_by_repo", # Not added yet
+    # "github_topic_aggregates_by_author", # Not added yet
+    # "github_topic_timeseries_by_author" # Not added yet
 ]
+
+bt_table_prefix = ''
+if config["current_env"] == "dev":
+    # we're not using env_dev, because some table names are too long and it's a pain to change them
+    bt_table_prefix = "dev_"
 
 with airflow.DAG(
     config["dag_name"],
@@ -98,12 +104,16 @@ with airflow.DAG(
                 table_name,
                 "CSV",
                 None,
-                f"{BUCKET}/{table_name}.csv"
+                f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv"
             )
         export_operation >> resize_pool_wcfg("up", config["node_pool"], to_size=1)
 
     (
-        resize_pool_wcfg("up", config["node_pool"], to_size=1) >> populate_gcs_to_bt_queue()
+
+        purge_collection(config["deduplicator_collection_name"], config)
+        >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config)
+        >> empty_gcs_bucket(BUCKET, config)
+        >> resize_pool_wcfg("up", config["node_pool"], to_size=1) >> populate_gcs_to_bt_queue()
         >> create_replicaset_wcfg(
             display_name="dw_fast_serve_bt_import",
             endpoint="/fast_serve-replicaset/create",
@@ -115,6 +125,10 @@ with airflow.DAG(
             poke_interval=4,
             empty_for=3,
             task_id="await_gcs_to_bt_queue_finish",
+        )
+        >> delete_replicaset_wcfg(
+            display_name="dw_fast_serve_bt_import",
+            endpoint="/fast_serve-replicaset/create"
         )
         >> resize_pool_wcfg("down", config["node_pool"], to_size=0)
     )
