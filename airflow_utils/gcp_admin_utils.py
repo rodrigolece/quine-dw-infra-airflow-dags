@@ -294,13 +294,27 @@ def get_auth_token_cloud_run(
         bash_command=f'gcloud auth print-identity-token "--audiences={host}"',
     )
 
-def purge_collection(job_name: str, config: Dict):
+
+def purge_collection(collection_name: str, config: Dict):
     return SimpleHttpOperator(
-        task_id=f"purge_recles_{job_name}_collection",
-        doc_md="Purge the firestore collection used by recles jobs. Depends on {job_type} and {env_type}",
+        task_id=f"purge_recles_{collection_name}_collection",
+        doc_md="Purge the firestore collection used by recles jobs",
         http_conn_id=config["cloudrun_dw_admin_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
-        endpoint=f"/purge_job_collection/{job_name}",
+        endpoint=f"/purge_fs_collection",
         method="GET",
-        data={"psk": CR_PSK},
+        data={"psk": CR_PSK, "collection_name": collection_name},
         headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
+    )
+
+
+def empty_gcs_bucket(bucket_name: str, config: Dict):
+    return SimpleHttpOperator(
+        task_id=f"empty_gcs_{bucket_name}_bucket_contents",
+        doc_md="Purge the firestore collection used by recles jobs",
+        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
+        endpoint=f"/gcs-empty-bucket",
+        method="GET",
+        data={"psk": CR_PSK, "bucket_name": bucket_name},
+        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
+
     )

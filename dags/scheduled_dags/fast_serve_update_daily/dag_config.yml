@@ -17,6 +17,7 @@ envs:
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
     queue_bucket_source: "env-dev-fast-serve-bt-import-source"
+    deduplicator_collection_name: "env-dev-fast-serve-bt-import"
     current_env: "dev"
 
     k8s_job_config_name: "fast_serve_bt_import"
@@ -32,7 +33,8 @@ envs:
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"
-    queue_bucket_source: "env-prod-bt-import-source"
+    queue_bucket_source: "env-prod-fast-serve-bt-import-source"
+    deduplicator_collection_name: "env-prod-fast-serve-bt-import"
     current_env: "prod"
 
     k8s_job_config_name: "fast_serve_bt_import"

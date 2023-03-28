@@ -2,8 +2,6 @@ import datetime
 from functools import partial
 import airflow
 
-from airflow.models import Variable
-from airflow.providers.http.operators.http import SimpleHttpOperator
 from airflow_utils.bq_utils import export_dw_table, run_sql_update
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import (
@@ -13,7 +11,7 @@ from airflow_utils.gcp_admin_utils import (
     delete_replicaset,
     gcs_copy_files,
     populate_queue_generic,
-    resize_pool,
+    resize_pool, purge_collection, empty_gcs_bucket,
 )
 from airflow_utils.misc import CR_PSK, make_sleep_task
 from airflow_utils.skip_utils import skip_if_specified
@@ -74,9 +72,9 @@ table_names = [
     "github_prs_by_user_quine_only",
     "github_repository_jsonify",
     "github_stargazers_cumulative_weekly_by_repo",
-    # "github_stargazer_graph_by_repo",
-    # "github_topic_aggregates_by_author",
-    # "github_topic_timeseries_by_author"
+    # "github_stargazer_graph_by_repo", # Not added yet
+    # "github_topic_aggregates_by_author", # Not added yet
+    # "github_topic_timeseries_by_author" # Not added yet
 ]
 
 bt_table_prefix = ''
@@ -112,8 +110,9 @@ with airflow.DAG(
 
     (
 
-        purge_coll("small", current_env)
+        purge_collection(config["deduplicator_collection_name"], config)
         >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config)
+        >> empty_gcs_bucket(BUCKET, config)
         >> resize_pool_wcfg("up", config["node_pool"], to_size=1) >> populate_gcs_to_bt_queue()
         >> create_replicaset_wcfg(
             display_name="dw_fast_serve_bt_import",
