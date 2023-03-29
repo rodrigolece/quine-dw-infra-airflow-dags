@@ -40,9 +40,10 @@ populate_queue_generic_wcfg = partial(populate_queue_generic, config=config)
 
 BUCKET = config["queue_bucket_source"]
 
+
 def populate_gcs_to_bt_queue(
-    u_id: str = None,
-    trigger_rule: str = "none_failed",
+        u_id: str = None,
+        trigger_rule: str = "none_failed",
 ):
     """
     Populate the feeder queue for the ES transform as for processing repo data for an action
@@ -82,54 +83,60 @@ if config["current_env"] == "dev":
     # we're not using env_dev, because some table names are too long and it's a pain to change them
     bt_table_prefix = "dev_"
 
+
+def export_dw_table(table_name: str):
+    return export_dw_table_wcfg(
+        "serving_prod",
+        table_name,
+        "CSV",
+        None,
+        f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv"
+    )
+
+
 with airflow.DAG(
-    config["dag_name"],
-    f"catchup={config['dag_catchup']}",
-    is_paused_upon_creation=config["dag_is_paused_upon_creation"],
-    start_date=datetime.datetime(2023, 3, 29),
-    schedule_interval=config["dag_schedule_interval"],
-    max_active_runs=1,
-    default_args={
-        "owner": OWNER,
-        "retries": RETRIES,
-        "retry_delay": RETRY_DELAY,
-        "pre_execute": skip_if_specified,
-        "trigger_rule": "none_failed",
-    },
+        config["dag_name"],
+        f"catchup={config['dag_catchup']}",
+        is_paused_upon_creation=config["dag_is_paused_upon_creation"],
+        start_date=datetime.datetime(2023, 3, 29),
+        schedule_interval=config["dag_schedule_interval"],
+        max_active_runs=1,
+        default_args={
+            "owner": OWNER,
+            "retries": RETRIES,
+            "retry_delay": RETRY_DELAY,
+            "pre_execute": skip_if_specified,
+            "trigger_rule": "none_failed",
+        },
 ) as dag:
     # execute these in parallel
+    resize_up = resize_pool_wcfg("up", config["node_pool"], to_size=1)
+
     for table_name in table_names:
-        export_operation = export_dw_table_wcfg(
-                "serving_prod",
-                table_name,
-                "CSV",
-                None,
-                f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv"
-            )
-        export_operation >> resize_pool_wcfg("up", config["node_pool"], to_size=1)
+        export_dw_table(table_name=table_name) >> resize_up
 
     (
-
-        purge_collection(config["deduplicator_collection_name"], config)
-        >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config)
-        >> empty_gcs_bucket(BUCKET, config)
-        >> create_replicaset_wcfg(
-            display_name="dw_fast_serve_bt_import",
-            endpoint="/fast_serve-replicaset/create",
-            num_pods=PODS_NUMBER,
-            image_label=config["pods_image_version"],
-        )
-        # create the replicaset first, so we have a higher chance of its pods populating
-        >> resize_pool_wcfg("up", config["node_pool"], to_size=1) >> populate_gcs_to_bt_queue()
-        >> await_queue_exhaustion_wcfg(
-            subscription_id=config["queue_sub_id"],
-            poke_interval=4,
-            empty_for=3,
-            task_id="await_gcs_to_bt_queue_finish",
-        )
-        >> delete_replicaset_wcfg(
-            display_name="dw_fast_serve_bt_import",
-            endpoint="/fast_serve-replicaset/create"
-        )
-        >> resize_pool_wcfg("down", config["node_pool"], to_size=0)
+            resize_up
+            >> purge_collection(config["deduplicator_collection_name"], config)
+            >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config)
+            >> empty_gcs_bucket(BUCKET, config)
+            >> create_replicaset_wcfg(
+        display_name="dw_fast_serve_bt_import",
+        endpoint="/fast_serve-replicaset/create",
+        num_pods=PODS_NUMBER,
+        image_label=config["pods_image_version"],
+    )
+            # create the replicaset first, so we have a higher chance of its pods populating
+            >> resize_pool_wcfg("up", config["node_pool"], to_size=1) >> populate_gcs_to_bt_queue()
+            >> await_queue_exhaustion_wcfg(
+        subscription_id=config["queue_sub_id"],
+        poke_interval=4,
+        empty_for=3,
+        task_id="await_gcs_to_bt_queue_finish",
+    )
+            >> delete_replicaset_wcfg(
+        display_name="dw_fast_serve_bt_import",
+        endpoint="/fast_serve-replicaset/create"
+    )
+            >> resize_pool_wcfg("down", config["node_pool"], to_size=0)
     )
