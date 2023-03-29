@@ -128,10 +128,10 @@ with airflow.DAG(
         # create the replicaset first, so we have a higher chance of its pods populating
         >> populate_gcs_to_bt_queue()
         >> resize_pool_wcfg("up", config["node_pool"], to_size=1)
-        >> make_sleep_task(num_seconds=180)
+        >> make_sleep_task(num_seconds=300)
         >> await_queue_exhaustion_wcfg(
             subscription_id=config["queue_sub_id"],
-            poke_interval=4,
+            poke_interval=5,
             empty_for=3,
             task_id="await_gcs_to_bt_queue_finish",
         )
