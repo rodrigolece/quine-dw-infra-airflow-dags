@@ -110,14 +110,13 @@ with airflow.DAG(
 ) as dag:
     # execute these in parallel
     purge_collection_task = purge_collection(config["deduplicator_collection_name"], config)
-
+    empty_gcs_bucket_task = empty_gcs_bucket(BUCKET, config)
     for table_name in table_names:
-        export_dw_table(table_name=table_name) >> purge_collection_task
+        empty_gcs_bucket_task >> export_dw_table(table_name=table_name) >> purge_collection_task
 
     (
             purge_collection_task
             >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config)
-            >> empty_gcs_bucket(BUCKET, config)
             >> create_replicaset_wcfg(
         display_name="dw_fast_serve_bt_import",
         endpoint="/kube-entity/replicaset/create/fast_serve_bt_import",
