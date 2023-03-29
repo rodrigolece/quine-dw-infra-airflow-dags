@@ -86,7 +86,7 @@ with airflow.DAG(
     config["dag_name"],
     f"catchup={config['dag_catchup']}",
     is_paused_upon_creation=config["dag_is_paused_upon_creation"],
-    start_date=datetime.datetime(2023, 3, 15),
+    start_date=datetime.datetime(2023, 3, 29),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
     default_args={
@@ -113,13 +113,14 @@ with airflow.DAG(
         purge_collection(config["deduplicator_collection_name"], config)
         >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config)
         >> empty_gcs_bucket(BUCKET, config)
-        >> resize_pool_wcfg("up", config["node_pool"], to_size=1) >> populate_gcs_to_bt_queue()
         >> create_replicaset_wcfg(
             display_name="dw_fast_serve_bt_import",
             endpoint="/fast_serve-replicaset/create",
             num_pods=PODS_NUMBER,
             image_label=config["pods_image_version"],
         )
+        # create the replicaset first, so we have a higher chance of its pods populating
+        >> resize_pool_wcfg("up", config["node_pool"], to_size=1) >> populate_gcs_to_bt_queue()
         >> await_queue_exhaustion_wcfg(
             subscription_id=config["queue_sub_id"],
             poke_interval=4,

@@ -37,4 +37,4 @@ envs:
     main_queue_name_topic_id: "prod-recles-main-queue"
     main_queue_repos_per_message: 75
     deduplicator_main_queue_collection_name: "env_prod_pagination_queue_messages"
-      deduplicator_retry_queue_collection_name: "env_prod_retry_queue_messages"
+    deduplicator_retry_queue_collection_name: "env_prod_retry_queue_messages"
