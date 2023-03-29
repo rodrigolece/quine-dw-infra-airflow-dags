@@ -9,11 +9,10 @@ from airflow_utils.gcp_admin_utils import (
     create_replicaset,
     purge_queue_for_job,
     delete_replicaset,
-    gcs_copy_files,
     populate_queue_generic,
     resize_pool, purge_collection, empty_gcs_bucket,
 )
-from airflow_utils.misc import CR_PSK, make_sleep_task
+from airflow_utils.misc import CR_PSK
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
@@ -121,7 +120,7 @@ with airflow.DAG(
             >> empty_gcs_bucket(BUCKET, config)
             >> create_replicaset_wcfg(
         display_name="dw_fast_serve_bt_import",
-        endpoint="/fast_serve-replicaset/create",
+        endpoint="/kube-entity/replicaset/create/fast_serve_bt_import",
         num_pods=PODS_NUMBER,
         image_label=config["pods_image_version"],
     )
@@ -135,7 +134,7 @@ with airflow.DAG(
     )
             >> delete_replicaset_wcfg(
         display_name="dw_fast_serve_bt_import",
-        endpoint="/fast_serve-replicaset/create"
+        endpoint="/kube-entity/replicaset/delete/fast_serve_bt_import"
     )
             >> resize_pool_wcfg("down", config["node_pool"], to_size=0)
     )
