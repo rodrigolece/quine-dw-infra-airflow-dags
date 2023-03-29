@@ -21,7 +21,7 @@ RETRIES = 1
 RETRY_DELAY = datetime.timedelta(minutes=10)
 
 NODES_NUMBER = 1
-PODS_NUMBER = 3
+PODS_NUMBER = 1
 
 create_replicaset_wcfg = partial(create_replicaset, config=config)
 delete_replicaset_wcfg = partial(delete_replicaset, config=config)
@@ -111,31 +111,33 @@ with airflow.DAG(
     # execute these in parallel
     purge_collection_task = purge_collection(config["deduplicator_collection_name"], config)
     empty_gcs_bucket_task = empty_gcs_bucket(BUCKET, config)
+
     for table_name in table_names:
         empty_gcs_bucket_task >> export_dw_table(table_name=table_name) >> purge_collection_task
 
     (
-            purge_collection_task
-            >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config)
-            >> create_replicaset_wcfg(
-        display_name="dw_fast_serve_bt_import",
-        endpoint="/kube-entity/replicaset/create/fast_serve_bt_import",
-        num_pods=PODS_NUMBER,
-        image_label=config["pods_image_version"],
-    )
-            # create the replicaset first, so we have a higher chance of its pods populating
-            >> populate_gcs_to_bt_queue()
-            >> resize_pool_wcfg("up", config["node_pool"], to_size=1)
-            >> make_sleep_task(num_seconds=60)
-            >> await_queue_exhaustion_wcfg(
-        subscription_id=config["queue_sub_id"],
-        poke_interval=4,
-        empty_for=3,
-        task_id="await_gcs_to_bt_queue_finish",
-    )
-            >> delete_replicaset_wcfg(
-        display_name="dw_fast_serve_bt_import",
-        endpoint="/kube-entity/replicaset/delete/fast_serve_bt_import"
-    )
-            >> resize_pool_wcfg("down", config["node_pool"], to_size=0)
+        purge_collection_task
+        >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config)
+        >> create_replicaset_wcfg(
+            display_name="dw_fast_serve_bt_import",
+            endpoint="/kube-entity/replicaset/create/fast_serve_bt_import",
+            num_pods=PODS_NUMBER,
+            image_label=config["pods_image_version"],
+        )
+        >> make_sleep_task(num_seconds=120)
+        # create the replicaset first, so we have a higher chance of its pods populating
+        >> populate_gcs_to_bt_queue()
+        >> resize_pool_wcfg("up", config["node_pool"], to_size=1)
+        >> make_sleep_task(num_seconds=180)
+        >> await_queue_exhaustion_wcfg(
+            subscription_id=config["queue_sub_id"],
+            poke_interval=4,
+            empty_for=3,
+            task_id="await_gcs_to_bt_queue_finish",
+        )
+        >> delete_replicaset_wcfg(
+            display_name="dw_fast_serve_bt_import",
+            endpoint="/kube-entity/replicaset/delete/fast_serve_bt_import"
+        )
+        >> resize_pool_wcfg("down", config["node_pool"], to_size=0)
     )
