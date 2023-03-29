@@ -12,7 +12,7 @@ from airflow_utils.gcp_admin_utils import (
     populate_queue_generic,
     resize_pool, purge_collection, empty_gcs_bucket,
 )
-from airflow_utils.misc import CR_PSK
+from airflow_utils.misc import CR_PSK, make_sleep_task
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
@@ -125,7 +125,9 @@ with airflow.DAG(
         image_label=config["pods_image_version"],
     )
             # create the replicaset first, so we have a higher chance of its pods populating
-            >> resize_pool_wcfg("up", config["node_pool"], to_size=1) >> populate_gcs_to_bt_queue()
+            >> populate_gcs_to_bt_queue()
+            >> resize_pool_wcfg("up", config["node_pool"], to_size=1)
+            >> make_sleep_task(num_seconds=60)
             >> await_queue_exhaustion_wcfg(
         subscription_id=config["queue_sub_id"],
         poke_interval=4,
