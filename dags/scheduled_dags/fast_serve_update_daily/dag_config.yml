@@ -40,5 +40,5 @@ envs:
     k8s_job_config_name: "fast_serve_bt_import"
     queue_topic_id: "env-prod-fast-serve-bt-import"
     queue_sub_id: "env-prod-fast-serve-bt-import-sub"
-    node_pool: "env-prod-pool-fast-serve-gcs-to-bt"
+    node_pool: "env-prod-pool-fast-serve-bt-import"
     pods_image_version: "latest"
