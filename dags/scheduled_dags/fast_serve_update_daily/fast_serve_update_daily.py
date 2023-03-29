@@ -110,14 +110,13 @@ with airflow.DAG(
         },
 ) as dag:
     # execute these in parallel
-    resize_up = resize_pool_wcfg("up", config["node_pool"], to_size=1)
+    purge_collection_task = purge_collection(config["deduplicator_collection_name"], config)
 
     for table_name in table_names:
-        export_dw_table(table_name=table_name) >> resize_up
+        export_dw_table(table_name=table_name) >> purge_collection_task
 
     (
-            resize_up
-            >> purge_collection(config["deduplicator_collection_name"], config)
+            purge_collection_task
             >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config)
             >> empty_gcs_bucket(BUCKET, config)
             >> create_replicaset_wcfg(
