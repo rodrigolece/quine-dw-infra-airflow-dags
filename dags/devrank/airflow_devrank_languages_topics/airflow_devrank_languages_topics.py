@@ -59,8 +59,6 @@ with airflow.DAG(
         "param_num_days_prior": True,
     }
 
-    # TODO: make sure that populate endpoint is safe when the source table is empty
-    # (this can happen when the number of days since the last run < num_days_prior)
     populate_queue_first_pass = populate_queue_generic(
         TOPIC_ID,
         endpoint=f"/populate-queue-from-table/devrank-lang-topics/{TOPIC_ID}",
