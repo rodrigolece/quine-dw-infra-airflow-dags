@@ -14,7 +14,6 @@ with DAG(
     schedule_interval=None,
     dagrun_timeout=timedelta(minutes=10),
     catchup=False,
-    retries=2,
     on_success_callback=None,
     email_on_failure=True,
     email_on_retry=True,
