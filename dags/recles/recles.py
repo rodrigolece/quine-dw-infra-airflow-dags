@@ -11,11 +11,15 @@ from airflow.models import Variable
 from airflow_utils.gcp_admin_utils import purge_collection
 
 config = get_dag_config(__file__)
+alert_email_recipients = config["alert_emails_csv"].split(",")
 _IX_SLEEP_TASKS = 0
 
 YESTERDAY = datetime.datetime.now() - datetime.timedelta(days=1)
 default_args = {
-    "owner": "Tudor Test",
+    "email_on_retry": False,
+    "email_on_failure": True,
+    "email": alert_email_recipients,
+    "owner": "ML Team",
     "retries": 1,
     "retry_delay": datetime.timedelta(minutes=10),
     "start_date": YESTERDAY,

@@ -23,6 +23,7 @@ envs:
     main_queue_repos_per_message: 25
     deduplicator_main_queue_collection_name: "env_dev_pagination_queue_messages"
     deduplicator_retry_queue_collection_name: "env_dev_retry_queue_messages"
+    alert_emails_csv: tudor@quine.sh
   prod:
     dag_is_paused_upon_creation: True
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
@@ -38,3 +39,4 @@ envs:
     main_queue_repos_per_message: 75
     deduplicator_main_queue_collection_name: "env_prod_pagination_queue_messages"
     deduplicator_retry_queue_collection_name: "env_prod_retry_queue_messages"
+    alert_emails_csv: alex@quine.sh,tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com

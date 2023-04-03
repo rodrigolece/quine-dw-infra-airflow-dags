@@ -27,6 +27,7 @@ from airflow_utils.misc import make_sleep_task
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
+alert_email_recipients = config["alert_emails_csv"].split(",")
 YESTERDAY = datetime.datetime.now() - datetime.timedelta(days=1)
 default_args = {
     "owner": "ML team",
@@ -35,6 +36,9 @@ default_args = {
     "start_date": YESTERDAY,
     "pre_execute": skip_if_specified,
     "trigger_rule": "none_failed",
+    "email_on_retry": False,
+    "email_on_failure": True,
+    "email": alert_email_recipients
 }
 
 

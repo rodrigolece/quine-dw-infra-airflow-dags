@@ -19,6 +19,7 @@ envs:
     queue_bucket_source: "env-dev-fast-serve-bt-import-source"
     deduplicator_collection_name: "env-dev-fast-serve-bt-import"
     current_env: "dev"
+    alert_emails_csv: tudor@quine.sh
 
     k8s_job_config_name: "fast_serve_bt_import"
     queue_topic_id: "env-dev-fast-serve-bt-import"
@@ -42,3 +43,4 @@ envs:
     queue_sub_id: "env-prod-fast-serve-bt-import-sub"
     node_pool: "env-prod-pool-fast-serve-bt-import"
     pods_image_version: "latest"
+    alert_emails_csv: tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
