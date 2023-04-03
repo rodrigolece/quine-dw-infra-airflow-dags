@@ -206,28 +206,3 @@ def send_email(
         subject=email_subject,
         html_content=build_html_template(email_message, subtitle)
     )
-
-def send_email_task(**context):
-
-    task = context['ti'].task
-    for parent_task in task.upstream_list:
-        ti = TaskInstance(parent_task, args.execution_date)
-        if ti.current_state() == "FAILURE":
-            status = "Failed"
-            break
-        else:
-            status = "Successful"
-
-
-    subject = "Order {status}""
-    body = f"""
-        Hi {user}, <br>
-        # Type your message here
-
-        <br> Thank You. <br>
-    """
-
-    send_email(dag.default_args["email"], subject, body)
-
-def send_email_callback():
-    return send_email_task
