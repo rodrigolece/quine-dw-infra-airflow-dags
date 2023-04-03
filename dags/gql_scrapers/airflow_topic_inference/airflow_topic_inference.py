@@ -11,12 +11,16 @@ from airflow_utils.dag_configs import get_dag_config
 from airflow.models import Variable
 
 config = get_dag_config(__file__)
+alert_email_recipients = config["alert_emails_csv"].split(",")
 YESTERDAY = datetime.datetime.now() - datetime.timedelta(days=1)
 default_args = {
     "owner": "Alex",
     "retries": 1,
     "retry_delay": datetime.timedelta(minutes=10),
     "start_date": YESTERDAY,
+    "email_on_retry": False,
+    "email_on_failure": True,
+    "email": alert_email_recipients
 }
 
 

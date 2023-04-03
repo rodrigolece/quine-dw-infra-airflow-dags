@@ -135,6 +135,9 @@ with airflow.DAG(
         "retry_delay": RETRY_DELAY,
         "pre_execute": skip_if_specified,
         "trigger_rule": "none_failed",
+        "email_on_retry": False,
+        "email_on_failure": True,
+        "email": alert_email_recipients
     },
 ) as dag:
 

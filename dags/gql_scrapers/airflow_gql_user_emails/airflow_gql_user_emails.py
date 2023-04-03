@@ -12,6 +12,7 @@ from airflow_utils.dag_configs import get_dag_config
 from airflow.models import Variable
 
 config = get_dag_config(__file__)
+alert_email_recipients = config["alert_emails_csv"].split(",")
 YESTERDAY = datetime.datetime.now() - datetime.timedelta(days=1)
 OWNER = "ML team"
 RETRIES = 1
@@ -143,6 +144,9 @@ with airflow.DAG(
         "pre_execute": skip_if_specified,
         "trigger_rule": "none_failed",
         "start_date": YESTERDAY,
+        "email_on_retry": False,
+        "email_on_failure": True,
+        "email": alert_email_recipients
     },
 ) as dag:
 

@@ -18,8 +18,8 @@ with DAG(
     start_date=datetime(2023, 4, 3),
     default_args={
         "on_success_callback": None,
-        "email_on_failure": True,
         "email_on_retry": True,
+        "email_on_failure": True,
         "email": alert_email_recipients
     }
 ) as dag:

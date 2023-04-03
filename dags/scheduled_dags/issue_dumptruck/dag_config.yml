@@ -22,6 +22,7 @@ envs:
     queue_topic_id: "env-dev-issue-model-dumptruck"
     node_pool: "env-dev-pool-issues-dumptruck"
     pods_image_version: "latest"
+    alert_emails_csv: alex@quine.sh
   prod:
     dag_is_paused_upon_creation: True
     dag_catchup: True
@@ -36,3 +37,4 @@ envs:
     queue_topic_id: "env-prod-issue-model-dumptruck"
     node_pool: "env-prod-pool-issues-dumptruck"
     pods_image_version: "latest"
+    alert_emails_csv: alex@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
