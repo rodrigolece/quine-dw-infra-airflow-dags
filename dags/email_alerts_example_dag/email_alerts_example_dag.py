@@ -7,7 +7,7 @@ from airflow_utils.emails import send_email
 
 config = get_dag_config(__file__)
 
-alert_email_recipients = config["alerts_emails_csv"].split(",")
+alert_email_recipients = config["alert_emails_csv"].split(",")
 
 with DAG(
     dag_id=config["dag_name"],
