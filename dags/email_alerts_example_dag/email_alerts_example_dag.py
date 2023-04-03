@@ -5,7 +5,6 @@ from airflow.operators.bash import BashOperator
 
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.emails import send_email
-from airflow_utils.misc import make_sleep_task
 
 config = get_dag_config(__file__)
 
@@ -36,12 +35,10 @@ with DAG(
     (
         DummyOperator(task_id="task1")
         >> DummyOperator(task_id="task2")
-        >> make_sleep_task(num_seconds=180)
         >> DummyOperator(task_id="task3")
         >> BashOperator(
             task_id="forced_fail",
             bash_command="exit 1"
-            # on_failure_callback=_alarm,
         )
         >> email_success_task
     )
