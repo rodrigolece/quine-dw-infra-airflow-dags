@@ -15,6 +15,7 @@ with DAG(
     schedule_interval=None,
     dagrun_timeout=timedelta(minutes=10),
     catchup=False,
+    start_date=datetime.datetime(2023, 4, 3),
     default_args={
         "on_success_callback": None,
         "email_on_failure": True,
