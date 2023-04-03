@@ -16,6 +16,7 @@ from airflow_utils.dag_configs import get_dag_config
 from airflow.models import Variable
 
 config = get_dag_config(__file__)
+alert_email_recipients = config["alert_emails_csv"].split(",")
 # AIRFLOW SETUP
 OWNER = "ML team"
 RETRIES = 1
