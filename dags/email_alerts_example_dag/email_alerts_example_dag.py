@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from airflow import DAG
 from airflow.operators.dummy import DummyOperator
+from airflow.operators.bash import BashOperator
 
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.emails import send_email
@@ -29,12 +30,18 @@ with DAG(
         email_message=f'This is to inform you that {config["dag_name"]} executed successfully!',
         email_subject=f'🎊{config["dag_name"]} made it to the end🎊',
         subtitle="Great success",
-        task_id_suffix="end_of_dag_success"
+        task_id_suffix="end_of_dag_success",
+        trigger_rule="all_done"
     )
     (
         DummyOperator(task_id="task1")
         >> DummyOperator(task_id="task2")
         >> make_sleep_task(num_seconds=180)
         >> DummyOperator(task_id="task3")
+        >> BashOperator(
+            task_id="forced_fail",
+            bash_command="exit 1"
+            # on_failure_callback=_alarm,
+        )
         >> email_success_task
     )

@@ -2,7 +2,11 @@ from airflow.operators.python_operator import PythonOperator
 from airflow.operators.email_operator import EmailOperator
 
 
-def build_html_template(subtitle: str, content: str):
+def build_html_template(
+        subtitle: str,
+        content: str,
+        gif_url: str = "https://media0.giphy.com/media/icUEIrjnUuFCWDxFpU/giphy.gif?cid=20eb4e9dnmzxxdju29eimk837mas1ltaaelzwd8xwgrs1w97&rid=giphy.gif&ct=g"
+):
     style_tag = """
 <style>
     * {
@@ -113,7 +117,7 @@ border-right: 0px; border-bottom: 0px; border-left: 0px;" width="100%">
 <tr>
 <td class="pad" style="width:100%;padding-right:0px;padding-left:0px;">
 <div align="center" class="alignment" style="line-height:10px"><img alt="Image" class="big" 
-src="https://media0.giphy.com/media/icUEIrjnUuFCWDxFpU/giphy.gif?cid=20eb4e9dnmzxxdju29eimk837mas1ltaaelzwd8xwgrs1w97&rid=giphy.gif&ct=g" style="display: block; height: auto; border: 0; width: 480px; 
+src="{gif_url}" style="display: block; height: auto; border: 0; width: 480px; 
 max-width: 100%;" title="Image" width="480"/></div>
 </td>
 </tr>
@@ -198,11 +202,13 @@ def send_email(
         email_message: str,
         email_subject: str,
         task_id_suffix: str,
-        subtitle: str = ""
+        subtitle: str = "",
+        trigger_rule: str = "all_success"
 ):
     return EmailOperator(
-        task_id=f'send_email_{task_id_suffix}',
+        task_id=f"send_email_{task_id_suffix}",
         to=recipients,
         subject=email_subject,
-        html_content=build_html_template(email_message, subtitle)
+        html_content=build_html_template(email_message, subtitle),
+        trigger_rule=trigger_rule
     )
