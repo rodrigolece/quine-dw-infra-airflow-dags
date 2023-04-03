@@ -4,6 +4,7 @@ from airflow.operators.dummy import DummyOperator
 
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.emails import send_email
+from airflow_utils.misc import make_sleep_task
 
 config = get_dag_config(__file__)
 
@@ -14,10 +15,12 @@ with DAG(
     schedule_interval=None,
     dagrun_timeout=timedelta(minutes=10),
     catchup=False,
-    on_success_callback=None,
-    email_on_failure=True,
-    email_on_retry=True,
-    email=alert_email_recipients
+    default_args={
+        "on_success_callback": None,
+        "email_on_failure": True,
+        "email_on_retry": True,
+        "email": alert_email_recipients
+    }
 ) as dag:
 
     email_success_task = send_email(
@@ -30,6 +33,7 @@ with DAG(
     (
         DummyOperator(task_id="task1")
         >> DummyOperator(task_id="task2")
+        >> make_sleep_task(num_seconds=180)
         >> DummyOperator(task_id="task3")
         >> email_success_task
     )
