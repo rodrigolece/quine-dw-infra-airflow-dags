@@ -1,0 +1,36 @@
+from datetime import datetime, timedelta
+from airflow import DAG
+from airflow.operators.dummy import DummyOperator
+
+from airflow_utils.dag_configs import get_dag_config
+from airflow_utils.emails import send_email
+
+config = get_dag_config(__file__)
+
+alert_email_recipients = config["alerts_emails_csv"].split(",")
+
+with DAG(
+    dag_id=config["dag_name"],
+    schedule_interval=None,
+    dagrun_timeout=timedelta(minutes=10),
+    catchup=False,
+    retries=2,
+    on_success_callback=None,
+    email_on_failure=True,
+    email_on_retry=True,
+    email=alert_email_recipients
+) as dag:
+
+    email_success_task = send_email(
+        recipients=alert_email_recipients,
+        email_message=f'This is to inform you that {config["dag_name"]} executed successfully!',
+        email_subject=f'🎊{config["dag_name"]} made it to the end🎊',
+        subtitle="Great success",
+        task_id_suffix="end_of_dag_success"
+    )
+    (
+        DummyOperator(task_id="task1")
+        >> DummyOperator(task_id="task2")
+        >> DummyOperator(task_id="task3")
+        >> email_success_task
+    )
