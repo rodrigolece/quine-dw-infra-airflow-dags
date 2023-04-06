@@ -36,7 +36,7 @@ PODS_IMAGE_VERSION = config["pods_image_version"]
 
 with airflow.DAG(
     config["dag_name"],
-    "catchup=False",
+    "catchup=True",
     is_paused_upon_creation=config["dag_is_paused_upon_creation"],
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
