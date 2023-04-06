@@ -8,7 +8,7 @@ from airflow.utils.task_group import TaskGroup
 
 from airflow_utils.bq_utils import run_sql_update
 from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.misc import make_sleep_task_random
+from airflow_utils.misc import make_sleep_task_random, run_sub_dag
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
@@ -167,6 +167,7 @@ with airflow.DAG(
         >> get_is_daily_value_from_conf()
         >> task_groups["detail_dataset"]
         >> task_groups["current_dataset"]
+        >> run_sub_dag(config["subdag_i12_lang_id"])
         >> task_groups["serving_prod_dataset"]
         >> task_groups["misc_dataset"]
     )
