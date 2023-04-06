@@ -93,10 +93,10 @@ with airflow.DAG(
     (
         run_sql_update_wcfg("_internal", "source_github_i12_lang_id_repo")
         >> run_sql_update_wcfg("_internal", "source_github_i12_lang_id_issue")
-        >> run_sql_update_wcfg("_internal", "source_github_i12_lang_id_pr")
+        # >> run_sql_update_wcfg("_internal", "source_github_i12_lang_id_pr")
         >> get_table_num_rows_wcfg("_internal", "source_github_i12_lang_id_repo")
         >> get_table_num_rows_wcfg("_internal", "source_github_i12_lang_id_issue")
-        >> get_table_num_rows_wcfg("_internal", "source_github_i12_lang_id_pr")
+        # >> get_table_num_rows_wcfg("_internal", "source_github_i12_lang_id_pr")
         >> resize_pool_wcfg("up", config["node_pool"], to_size=NODES_NUMBER)
         >> create_replicaset_wcfg(
             "i12_lang_id",
@@ -106,7 +106,7 @@ with airflow.DAG(
         )
         >> populate_i12_lang_id_queue("_internal", "source_github_i12_lang_id_repo")
         >> populate_i12_lang_id_queue("_internal", "source_github_i12_lang_id_issue")
-        >> populate_i12_lang_id_queue("_internal", "source_github_i12_lang_id_pr")
+        # >> populate_i12_lang_id_queue("_internal", "source_github_i12_lang_id_pr")
         >> make_sleep_task(num_seconds=300)
         >> await_queue_exhaustion_wcfg(
             subscription_id=config["queue_sub_id"],
