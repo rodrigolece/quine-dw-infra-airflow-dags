@@ -2,7 +2,7 @@ import datetime
 
 import airflow
 
-from airflow_utils.bq_utils import run_sql_update
+from airflow_utils.bq_utils import run_sql_insert, run_sql_update
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import (
     await_queue_exhaustion,
@@ -102,7 +102,7 @@ with airflow.DAG(
     (
         purge_queue_for_job(job_type=RS_NAME, config=config)
         >> run_sql_update(
-            dataset="devrank", query_name="authorship_by_repo", config=config
+            dataset="_internal", query_name="devrank_authorship_by_repo", config=config
         )
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> make_sleep_task(num_seconds=30)
@@ -118,4 +118,7 @@ with airflow.DAG(
         >> await_queue
         >> delete_rs
         >> resize_pool("down", config["node_pool"], to_size=0, config=config)
+        >> run_sql_insert(
+            dataset="devrank", query_name="authorship_by_repo", config=config
+        )
     )
