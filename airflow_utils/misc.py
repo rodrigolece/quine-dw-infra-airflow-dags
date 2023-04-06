@@ -1,6 +1,7 @@
 from typing import Dict, Optional
 
 from airflow.operators.bash import BashOperator
+from airflow.operators.trigger_dagrun import TriggerDagRunOperator
 from airflow.providers.github.operators.github import GithubOperator
 
 CR_PSK = "2d1haXDq5mtlkPk8FTHS8SpMbmTTLsAS3z4dTGc8sAYHiIQqx6ibaO98KUH6pbaq"
@@ -74,4 +75,29 @@ def run_gh_workflow(
             ref=ref,
             inputs=inputs,
         ),
+    )
+
+
+def run_sub_dag(trigger_dag_id: str, sync: bool = True, poke_interval: int = 300, retries: int = 1):
+    """
+    Trigger a sub DAG
+
+    Arguments
+    ----------
+    trigger_dag_id: str
+        The name of the sub-dag
+    sync: bool
+        Whether to wait for completion (sync=True, default) or to continue flow asynchronously.
+    poke_interval: int
+        How often to check if the sub DAG has completed
+    retries: int
+        Highly recommended this is left at the default value (1). Trying to run a sub DAG multiple
+        times can cause problems
+    """
+    return TriggerDagRunOperator(
+        task_id=trigger_dag_id,
+        trigger_dag_id=trigger_dag_id,
+        wait_for_completion=sync,
+        poke_interval=poke_interval,
+        retries=retries,
     )
