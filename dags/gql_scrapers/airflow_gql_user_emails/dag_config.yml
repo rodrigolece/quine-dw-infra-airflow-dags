@@ -18,6 +18,7 @@ envs:
     pods_image_version: latest
     queue_sub_id: "env-dev-gql-user-emails-sub"
     queue_topic_id: "env-dev-gql-user-emails"
+    alert_emails_csv: rodrigolece@quine.sh
   prod:
     dag_is_paused_upon_creation: True
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
@@ -28,3 +29,4 @@ envs:
     pods_image_version: latest
     queue_sub_id: "env-prod-gql-user-emails-sub"
     queue_topic_id: "env-prod-gql-user-emails"
+    alert_emails_csv: alex@quine.sh,rodrigolece@quine.sh,tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com

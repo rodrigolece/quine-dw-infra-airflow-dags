@@ -14,6 +14,7 @@ from airflow.models import Variable
 from airflow.hooks.base_hook import BaseHook
 
 config = get_dag_config(__file__)
+alert_email_recipients = config["alert_emails_csv"].split(",")
 
 with models.DAG(
     config["dag_name"],
@@ -21,6 +22,11 @@ with models.DAG(
     schedule_interval=config["dag_schedule_interval"],  # every 30 mins
     start_date=days_ago(1),
     tags=["regular", "indefinite"],
+    default_args={
+        "email_on_retry": False,
+        "email_on_failure": True,
+        "email": alert_email_recipients
+    }
 ) as dag:
 
     task_dw_admin_token = bash.BashOperator(

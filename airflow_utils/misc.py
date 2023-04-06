@@ -9,7 +9,7 @@ CR_PSK = "2d1haXDq5mtlkPk8FTHS8SpMbmTTLsAS3z4dTGc8sAYHiIQqx6ibaO98KUH6pbaq"
 _IX_SLEEP_TASKS = 0
 
 
-def make_sleep_task(num_seconds: int, doc_md: str = "") -> BashOperator:
+def make_sleep_task(num_seconds: int, doc_md: str = "", send_email_on_failure: bool = False) -> BashOperator:
     """
     Return a Task which sleeps for the specified num_seconds.
     """
@@ -18,6 +18,7 @@ def make_sleep_task(num_seconds: int, doc_md: str = "") -> BashOperator:
         task_id=f"delay_{_IX_SLEEP_TASKS}_{num_seconds}s",
         bash_command=f"sleep {num_seconds}s",
         doc_md=doc_md,
+        email_on_failure=send_email_on_failure
     )
     _IX_SLEEP_TASKS += 1
     return task

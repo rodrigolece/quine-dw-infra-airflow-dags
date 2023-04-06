@@ -8,12 +8,18 @@ from airflow.providers.http.sensors.http import HttpSensor
 from airflow_utils.dag_configs import get_dag_config
 from airflow.models import Variable
 
+from airflow_utils.gcp_admin_utils import purge_collection
+
 config = get_dag_config(__file__)
+alert_email_recipients = config["alert_emails_csv"].split(",")
 _IX_SLEEP_TASKS = 0
 
 YESTERDAY = datetime.datetime.now() - datetime.timedelta(days=1)
 default_args = {
-    "owner": "Tudor Test",
+    "email_on_retry": False,
+    "email_on_failure": True,
+    "email": alert_email_recipients,
+    "owner": "ML Team",
     "retries": 1,
     "retry_delay": datetime.timedelta(minutes=10),
     "start_date": YESTERDAY,
@@ -49,19 +55,6 @@ def purge_queue(job_type: str, env_type: str):
         doc_md="Purge the queue used by recles jobs. Depends on {job_type} and {env_type}",
         http_conn_id=config["cloudrun_dw_admin_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
         endpoint=f"/purge_job_queue/{recles_job_type_name_map[job_type]}",
-        method="GET",
-        data={"psk": CR_PSK},
-        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
-    )
-
-
-def purge_collection(job_type: str, env_type: str):
-    print(f'ENV TYPE: {env_type}')
-    return SimpleHttpOperator(
-        task_id=f"purge_recles_{job_type}_collection",
-        doc_md="Purge the firestore collection used by recles jobs. Depends on {job_type} and {env_type}",
-        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
-        endpoint=f"/purge_job_collection/{recles_job_type_name_map[job_type]}",
         method="GET",
         data={"psk": CR_PSK},
         headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
@@ -250,8 +243,8 @@ with airflow.DAG(
         # task_cloudrun_token
         # !!!! CAREFUL TO UPDATE data_input_table_nrows TOO, if you're playing with the input table !!!!
         # The table name is hardcoded there
-        purge_collection("small", current_env)
-        >> purge_collection("large", current_env)
+        purge_collection(config["deduplicator_main_queue_collection_name"], config)
+        >> purge_collection(config["deduplicator_retry_queue_collection_name"], config)
         >> purge_queue("small", current_env)
         >> purge_queue("large", current_env)
         >> resize_recles_pool_up(config["nodes_number"])

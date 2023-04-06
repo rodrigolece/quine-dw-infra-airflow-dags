@@ -16,6 +16,7 @@ from airflow_utils.misc import CR_PSK, run_sub_dag
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
+alert_email_recipients = config["alert_emails_csv"].split(",")
 # AIRFLOW SETUP
 OWNER = "ML team"
 RETRIES = 1
@@ -160,7 +161,10 @@ with airflow.DAG(
         "retry_delay": RETRY_DELAY,
         "pre_execute": skip_if_specified,
         "trigger_rule": "none_failed",
-    },
+        "email_on_retry": True,
+        "email_on_failure": True,
+        "email": alert_email_recipients
+    }
 ) as dag:
 
     # run_gha_update = SimpleHttpOperator(

@@ -17,7 +17,11 @@ envs:
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
     queue_bucket_source: "env-dev-fast-serve-bt-import-source"
+    deduplicator_collection_name: "env-dev-fast-serve-bt-import"
+    current_env: "dev"
+    alert_emails_csv: tudor@quine.sh
 
+    k8s_job_config_name: "fast_serve_bt_import"
     queue_topic_id: "env-dev-fast-serve-bt-import"
     queue_sub_id: "env-dev-fast-serve-bt-import-sub"
     node_pool: "env-dev-pool-fast-serve-bt-import"
@@ -30,9 +34,13 @@ envs:
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"
-    queue_bucket_source: "env-prod-bt-import-source"
+    queue_bucket_source: "env-prod-fast-serve-bt-import-source"
+    deduplicator_collection_name: "env-prod-fast-serve-bt-import"
+    current_env: "prod"
 
+    k8s_job_config_name: "fast_serve_bt_import"
     queue_topic_id: "env-prod-fast-serve-bt-import"
     queue_sub_id: "env-prod-fast-serve-bt-import-sub"
-    node_pool: "env-prod-pool-fast-serve-gcs-to-bt"
+    node_pool: "env-prod-pool-fast-serve-bt-import"
     pods_image_version: "latest"
+    alert_emails_csv: tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com

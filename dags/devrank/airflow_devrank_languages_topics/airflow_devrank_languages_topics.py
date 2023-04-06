@@ -17,6 +17,7 @@ from airflow_utils.skip_utils import skip_if_specified
 
 
 config = get_dag_config(__file__)
+alert_email_recipients = config["alert_emails_csv"].split(",")
 # AIRFLOW SETUP
 OWNER = "ML team"
 RETRIES = 1
@@ -41,6 +42,9 @@ with airflow.DAG(
         "retry_delay": RETRY_DELAY,
         "pre_execute": skip_if_specified,
         "trigger_rule": "none_failed",
+        "email_on_retry": False,
+        "email_on_failure": True,
+        "email": alert_email_recipients
     },
 ) as dag:
 
@@ -59,8 +63,6 @@ with airflow.DAG(
         "param_num_days_prior": True,
     }
 
-    # TODO: make sure that populate endpoint is safe when the source table is empty
-    # (this can happen when the number of days since the last run < num_days_prior)
     populate_queue_first_pass = populate_queue_generic(
         TOPIC_ID,
         endpoint=f"/populate-queue-from-table/devrank-lang-topics/{TOPIC_ID}",
@@ -104,7 +106,7 @@ with airflow.DAG(
     (
         purge_queue_for_job(job_type=RS_NAME, config=config)
         >> run_sql_update(
-            dataset="devrank", query_name="authorship_by_repos", config=config
+            dataset="devrank", query_name="authorship_by_repo", config=config
         )
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> make_sleep_task(num_seconds=30)
