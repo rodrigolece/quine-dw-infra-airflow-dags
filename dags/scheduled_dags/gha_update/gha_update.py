@@ -167,7 +167,7 @@ with airflow.DAG(
         >> get_is_daily_value_from_conf()
         >> task_groups["detail_dataset"]
         >> task_groups["current_dataset"]
-        >> run_sub_dag(config["subdag_i12_lang_id"])
+        >> run_sub_dag(config["dag_name_i12_lang_id"])
         >> task_groups["serving_prod_dataset"]
         >> task_groups["misc_dataset"]
     )
