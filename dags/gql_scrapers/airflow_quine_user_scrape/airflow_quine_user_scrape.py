@@ -109,4 +109,18 @@ with airflow.DAG(
             to_size=0,
             config=config,
         )
+        >> run_sql_update(
+            "quine",
+            "notifications_user_commit",
+            config=config,
+        )
+        >> populate_queue_generic(
+            config["queue_topic_id"],
+            f"/populate-queue-from-table/generic/{config['queue_notification_topic_id']}",
+            params={"psk": CR_PSK, "source_table": "quine.notifications_user_commit"},
+            config=config,
+        )
+        # NOTE THAT the queue subscriber here is of "PUSH" type and has a serverless function
+        # listening attentively that will process all messages automatically. So this is the
+        # end of the DAG.
     )
