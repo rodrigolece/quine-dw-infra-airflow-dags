@@ -48,8 +48,8 @@ with airflow.DAG(
         # pylint: disable=expression-not-assigned
         (
             run_sql_insert(query_name="detail_devrank_repos", **kwargs)
-            # NB: above cannot be skipped because it creates `temp._detail_last_dates`
             >> run_sql_insert(query_name="detail_devrank_users", **kwargs)
+            >> run_sql_insert(query_name="dates", **kwargs)
             >> run_sql_update(query_name="current_devrank_repos", **kwargs)
             >> run_sql_update(query_name="current_devrank_users", **kwargs)
         )
