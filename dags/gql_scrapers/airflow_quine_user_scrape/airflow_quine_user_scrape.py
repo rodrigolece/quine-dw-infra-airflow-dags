@@ -115,7 +115,7 @@ with airflow.DAG(
             config=config,
         )
         >> populate_queue_generic(
-            config["queue_topic_id"],
+            config["queue_notification_topic_id"],
             f"/populate-queue-from-table/generic/{config['queue_notification_topic_id']}",
             params={"psk": CR_PSK, "source_table": "quine.notifications_user_commit"},
             config=config,
