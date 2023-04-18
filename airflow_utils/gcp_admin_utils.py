@@ -139,7 +139,7 @@ def populate_queue_generic(
     """
     u_id = "_" + u_id if u_id else ""
     return SimpleHttpOperator(
-        task_id=f"populate_queue_{topic_id}_{u_id}",  # FIXME: remove '_' between topic_id and u_id
+        task_id=f"populate_queue_{topic_id}{u_id}",  # FIXME: remove '_' between topic_id and u_id
         doc_md=f"Populate the queue '{topic_id}'{doc_md_addl}",
         http_conn_id=config["cloudrun_dw_admin_http_conn_id"],
         endpoint=endpoint,
@@ -272,9 +272,7 @@ def gcs_copy_files(
     )
 
 
-def get_auth_token_cloud_run(
-    host: str, task_id: str, display_name: Optional[str] = None
-):
+def get_auth_token_cloud_run(host: str, task_id: str, display_name: Optional[str] = None):
     """
     Get an Auth0 token to authenticate to a Cloud Run service. The token will expire after 1 hour.
 
@@ -299,11 +297,15 @@ def purge_collection(collection_name: str, config: Dict):
     return SimpleHttpOperator(
         task_id=f"purge_recles_{collection_name}_collection",
         doc_md="Purge the firestore collection used by recles jobs",
-        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
+        http_conn_id=config[
+            "cloudrun_dw_admin_http_conn_id"
+        ],  # defined in Airflow Connections -> specific CloudRun URL
         endpoint=f"/purge_fs_collection",
         method="GET",
         data={"psk": CR_PSK, "collection_name": collection_name},
-        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
     )
 
 
@@ -311,10 +313,13 @@ def empty_gcs_bucket(bucket_name: str, config: Dict):
     return SimpleHttpOperator(
         task_id=f"empty_gcs_{bucket_name}_bucket_contents",
         doc_md="Purge the firestore collection used by recles jobs",
-        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
+        http_conn_id=config[
+            "cloudrun_dw_admin_http_conn_id"
+        ],  # defined in Airflow Connections -> specific CloudRun URL
         endpoint=f"/gcs-empty-bucket",
         method="GET",
         data={"psk": CR_PSK, "bucket_name": bucket_name},
-        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
-
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
     )
