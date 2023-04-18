@@ -17,6 +17,7 @@ envs:
     cloudrun_dw_admin_token_key_name: env_dev_dw_admin_token
     cloudrun_dw_sql_token_key_name: env_dev_dw_sql_admin_token
     dag_name_devrank: env_dev_devrank_job_languages_topics
+    queue_notification_topic_id: env-dev-user-app-notifications
     alert_emails_csv: rodrigolece@quine.sh
 
   prod:
@@ -28,4 +29,5 @@ envs:
     cloudrun_dw_admin_token_key_name: env_prod_dw_admin_token
     cloudrun_dw_sql_token_key_name: env_prod_dw_sql_admin_token
     dag_name_devrank: env_prod_devrank_job_languages_topics
+    queue_notification_topic_id: env-prod-user-app-notifications
     alert_emails_csv: alex@quine.sh,rodrigolece@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com

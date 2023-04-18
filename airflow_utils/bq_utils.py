@@ -200,7 +200,7 @@ def load_gcs_to_bq(
     doc_md_addl: str
         Extra pieces to add to the task docstr beyond "populate the queue X"
     """
-    u_id = "_" + u_id if u_id else ""
+    u_id = f"_{u_id}" if u_id else ""
     return BashHttpOperator(
         task_id=f"load_gcs_to_bq-{destination_table}{u_id}",
         doc_md=f"Load data from {bucket_name} {doc_md_addl} -> BQ {destination_table}",

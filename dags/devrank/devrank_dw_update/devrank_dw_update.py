@@ -1,13 +1,12 @@
 import datetime
 
-# import logging
-
 import airflow
 from airflow.utils.task_group import TaskGroup
 
 from airflow_utils.bq_utils import run_sql_update, run_sql_insert
 from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.misc import run_sub_dag
+from airflow_utils.gcp_admin_utils import populate_queue_generic
+from airflow_utils.misc import CR_PSK, run_sub_dag
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
@@ -37,8 +36,8 @@ with airflow.DAG(
         "email": alert_email_recipients,
     },
 ) as dag:
-
     task_groups = {}
+
     with TaskGroup(group_id="update_detail_current_tables") as taskg:
         kwargs = {
             "dataset": "devrank",
@@ -69,6 +68,23 @@ with airflow.DAG(
         )
         task_groups[taskg.group_id] = taskg
 
+    with TaskGroup(group_id="update_notifications") as taskg:
+        # pylint: disable=expression-not-assigned
+        (
+            run_sql_update(
+                dataset="quine",
+                query_name="notifications_devrank_deltas",
+                config=config,
+            )
+            >> populate_queue_generic(
+                topic_id=config["queue_notification_topic_id"],
+                endpoint=f"/populate-queue-from-table/generic/{config['queue_notification_topic_id']}",
+                params={"psk": CR_PSK, "source_table": "quine.notifications_devrank_deltas"},
+                config=config,
+            )
+        )
+        task_groups[taskg.group_id] = taskg
+
     # TASK SCHEDULE GRAPH
     # --------------------
 
@@ -77,4 +93,5 @@ with airflow.DAG(
         run_sub_dag(config["dag_name_devrank"])
         >> task_groups["update_detail_current_tables"]
         >> task_groups["update_serving_prod"]
+        >> task_groups["update_notifications"]
     )
