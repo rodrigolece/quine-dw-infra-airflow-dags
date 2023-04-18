@@ -163,8 +163,8 @@ with airflow.DAG(
         "trigger_rule": "none_failed",
         "email_on_retry": True,
         "email_on_failure": True,
-        "email": alert_email_recipients
-    }
+        "email": alert_email_recipients,
+    },
 ) as dag:
 
     # run_gha_update = SimpleHttpOperator(
@@ -220,6 +220,7 @@ with airflow.DAG(
             run_sql_update("_internal", "commits_proc_complete")
             >> run_sql_insert("detail", "github_commits_by_repo")
             >> run_sql_insert("detail", "github_commits_by_author")
+            >> run_sql_update("_internal", "github_repository_num_commits")
             >> run_sql_delete_internal("last_commits_proc", not_found_ok=True)
             >> run_sql_rename(
                 "_internal", "commits_proc_complete", "last_commits_proc"
