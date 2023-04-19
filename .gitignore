@@ -1,2 +1,4 @@
 .idea
 tmp-dags/
+.DS_Store
+dags/.DS_Store

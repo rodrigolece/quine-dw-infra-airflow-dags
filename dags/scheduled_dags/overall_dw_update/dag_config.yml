@@ -18,12 +18,13 @@ envs:
     dag_name_topic_inference: "env_dev_subtask_topic_inference"
     dag_name_serving_prod_weekly_update: "env_dev_subtask_serving_prod_weekly_update"
     dag_name_i12_lang_id: "env_dev_subtask_i12_lang_id"
+    dag_name_devrank_dw_update: "env_dev_devrank_dw_update"
     recles_output_bucket: "env-dev-recles"
     cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
-    alert_emails_csv: alex@quine.sh,tudor@quine.sh
+    alert_emails_csv: alex@quine.sh,tudor@quine.sh,rodrigolece@quine.sh
   prod:
     dag_is_paused_upon_creation: True
     dag_schedule_interval: "0 8 * * 1"
@@ -34,9 +35,10 @@ envs:
     dag_name_topic_inference: "env_prod_subtask_topic_inference"
     dag_name_serving_prod_weekly_update: "env_prod_subtask_serving_prod_weekly_update"
     dag_name_i12_lang_id: "env_prod_subtask_i12_lang_id"
+    dag_name_devrank_dw_update: "env_prod_devrank_dw_update"
     recles_output_bucket: "recles"
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"
-    alert_emails_csv: alex@quine.sh,tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
+    alert_emails_csv: alex@quine.sh,tudor@quine.sh,rodrigolece@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com

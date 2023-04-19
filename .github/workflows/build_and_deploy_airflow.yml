@@ -43,3 +43,4 @@ jobs:
           path: 'build'
           destination: 'us-west1-airflow-us-west1-ad2f5a64-bucket/dags'
           parent: false # uploads to bucket root (omits "airflow" dir from path)
+          gzip: false
