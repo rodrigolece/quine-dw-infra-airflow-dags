@@ -131,7 +131,7 @@ def store_gcs_auth_token(**kwargs):
 
 # =======================================================================================
 CUR_YYYY_MM_DD = datetime.datetime.now().strftime("%Y-%m-%d")
-BUCKET = config["output_bucket"]
+BUCKET = config["queue_bucket_source"]
 GS_BUCKET = f"gs://{BUCKET}/"
 RAW_BUCKETPATH = f"prs_bq_dump/raw/{CUR_YYYY_MM_DD}"
 SPLIT_BUCKETPATH = f"prs_bq_dump/split/{CUR_YYYY_MM_DD}"
