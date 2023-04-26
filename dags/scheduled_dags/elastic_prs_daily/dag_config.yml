@@ -9,7 +9,7 @@
 dag_name: "elastic_pr_update"
 envs:
   dev:
-    # dag_is_paused_upon_creation: True
+    dag_is_paused_upon_creation: True
     dag_catchup: False
     dag_schedule_interval: null
     cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
