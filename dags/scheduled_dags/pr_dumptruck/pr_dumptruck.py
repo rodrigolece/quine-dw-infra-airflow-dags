@@ -133,9 +133,9 @@ def store_gcs_auth_token(**kwargs):
 CUR_YYYY_MM_DD = datetime.datetime.now().strftime("%Y-%m-%d")
 BUCKET = config["output_bucket"]
 GS_BUCKET = f"gs://{BUCKET}/"
-RAW_BUCKETPATH = f"pr_bq_dump/raw/{CUR_YYYY_MM_DD}"
-SPLIT_BUCKETPATH = f"pr_bq_dump/split/{CUR_YYYY_MM_DD}"
-PROC_BUCKETPATH = f"pr_bq_dump/embeddings/{CUR_YYYY_MM_DD}"
+RAW_BUCKETPATH = f"prs_bq_dump/raw/{CUR_YYYY_MM_DD}"
+SPLIT_BUCKETPATH = f"prs_bq_dump/split/{CUR_YYYY_MM_DD}"
+PROC_BUCKETPATH = f"prs_bq_dump/embeddings/{CUR_YYYY_MM_DD}"
 RAW_BUCKET = f"{GS_BUCKET}{RAW_BUCKETPATH}/*.jsonl.gz"
 LINES_PER_FILE = 10000
 
