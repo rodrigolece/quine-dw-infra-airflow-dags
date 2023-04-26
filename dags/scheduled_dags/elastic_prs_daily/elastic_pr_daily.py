@@ -70,8 +70,7 @@ with airflow.DAG(
 ) as dag:
 
     (
-        make_sleep_task(60, doc_md="wait for user to check reingestion status is correct.")
-        >> run_sql_update_wcfg(
+        run_sql_update_wcfg(
             "_internal",
             "daily_quine_users_pr_dump"
         )
