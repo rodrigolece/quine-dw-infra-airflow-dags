@@ -17,12 +17,10 @@ envs:
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
 
-    queue_bucket_source: "env-dev-elasticsearch_ingestion"
-    queue_bucket_source_prefix: "scout_issues"
-    bucket_prs: "env-dev-prs-data"
+    bucket_prs: "env-dev-quine-users-prs-data"
     tbl_embeddings_ingestion: "_pr_embeddings_ingestion"
     dag_name_pr_dumptruck: "env_dev_subtask_pr_dumptruck"
-    alert_emails_csv: alex@quine.sh
+    alert_emails_csv: tudor@quine.sh
   prod:
     dag_is_paused_upon_creation: True
     dag_catchup: True
@@ -31,9 +29,8 @@ envs:
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"
-    queue_bucket_source: "elasticsearch_ingestion"
-    queue_bucket_source_prefix: "scout_issues"
-    bucket_prs: "env-prod-prs-data"
+
+    bucket_prs: "env-prod-quine-users-prs-data"
     tbl_embeddings_ingestion: "_pr_embeddings_ingestion"
     dag_name_pr_dumptruck: "env_prod_subtask_pr_dumptruck"
-    alert_emails_csv: alex@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
+    alert_emails_csv: tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
