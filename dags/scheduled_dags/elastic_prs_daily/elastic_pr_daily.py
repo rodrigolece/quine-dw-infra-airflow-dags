@@ -108,5 +108,5 @@ with airflow.DAG(
             doc_md_addl="Load issue dumptruck Data",
         )
         >> run_sql_insert_wcfg("scraper", "github_pr_embeddings")
-        >> run_sql_delete_internal_wcfg(TBL_INTERNAL_GCS_UPLOAD, not_found_ok=False)
+        # >> run_sql_delete_internal_wcfg(TBL_INTERNAL_GCS_UPLOAD, not_found_ok=False)
     )
