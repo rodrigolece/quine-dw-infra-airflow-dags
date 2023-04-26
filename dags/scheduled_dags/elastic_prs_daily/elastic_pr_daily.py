@@ -48,17 +48,6 @@ BUCKET_PRS = config["bucket_prs"]
 PRS_EMB_BUCKETPATH = f"prs_bq_dump/embeddings/{CUR_YYYY_MM_DD}"
 
 
-@task(task_id=f"get_reingestion_status", provide_context=True)
-def read_reingestion_status_from_conf(**context):
-    conf = context["dag_run"].conf or {}
-    if "reingestion" not in conf:
-        logging.warning(
-            "No 'reingestion' key found in config. Found: {:s}".format(",".join(conf.keys()))
-        )
-    reingestion = conf.get("reingestion", "False")
-    Variable.set("elastic_issue_reingestion", reingestion.upper())
-
-
 # =======================================================================================
 
 with airflow.DAG(
@@ -81,12 +70,10 @@ with airflow.DAG(
 ) as dag:
 
     (
-        read_reingestion_status_from_conf()
-        >> make_sleep_task(60, doc_md="wait for user to check reingestion status is correct.")
+        make_sleep_task(60, doc_md="wait for user to check reingestion status is correct.")
         >> run_sql_update_wcfg(
             "_internal",
-            "daily_quine_users_pr_dump",
-            reingestion="{{ var.value.elastic_issue_reingestion }}",
+            "daily_quine_users_pr_dump"
         )
         # --- Subtask: Dumptruck
         >> trigger_dagrun.TriggerDagRunOperator(
