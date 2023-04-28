@@ -119,6 +119,9 @@ def read_tbl_from_conf(**context):
     conf = context["dag_run"].conf or {}
     pr_dumptruck_dataset = conf["dumptruck_from_dataset"]
     pr_dumptruck_table = conf["dumptruck_from_table"]
+    print("Got tbl from conf:")
+    print(f"pr_dumptruck_dataset: {pr_dumptruck_dataset}")
+    print(f"pr_dumptruck_table: {pr_dumptruck_table}")
     Variable.set("pr_dumptruck_dataset", pr_dumptruck_dataset)
     Variable.set("pr_dumptruck_table", pr_dumptruck_table)
 
