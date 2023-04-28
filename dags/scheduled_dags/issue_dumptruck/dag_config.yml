@@ -20,7 +20,7 @@ envs:
     queue_bucket_source: "env-dev-issues-data"
     queue_sub_id: "env-dev-issue-model-dumptruck-sub"
     queue_topic_id: "env-dev-issue-model-dumptruck"
-    node_pool: "env-dev-pool-issues-dumptruck"
+    node_pool: "env-dev-pool-issue-model-dumptruck"
     pods_image_version: "latest"
     alert_emails_csv: alex@quine.sh
   prod:
@@ -35,6 +35,6 @@ envs:
     queue_bucket_source: "issues-data"
     queue_sub_id: "env-prod-issue-model-dumptruck-sub"
     queue_topic_id: "env-prod-issue-model-dumptruck"
-    node_pool: "env-prod-pool-issues-dumptruck"
+    node_pool: "env-prod-pool-issue-model-dumptruck"
     pods_image_version: "latest"
     alert_emails_csv: alex@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
