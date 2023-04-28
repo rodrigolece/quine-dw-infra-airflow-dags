@@ -38,12 +38,12 @@ default_args = {
     "trigger_rule": "none_failed",
     "email_on_retry": False,
     "email_on_failure": True,
-    "email": alert_email_recipients
+    "email": alert_email_recipients,
 }
 
 
-NODES_NUMBER = 2
-PODS_NUMBER = 2
+NODES_NUMBER = 1
+PODS_NUMBER = 1
 
 # Pass endpoint ID and bearer token to bq_utils functions for ease of use
 # dw-bigquery-ops
