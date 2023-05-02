@@ -3,13 +3,18 @@ from typing import Dict, Optional
 from airflow.operators.bash import BashOperator
 from airflow.operators.trigger_dagrun import TriggerDagRunOperator
 from airflow.providers.github.operators.github import GithubOperator
+from airflow.utils.trigger_rule import TriggerRule
+
+TR_NONE_FAILED = TriggerRule.NONE_FAILED
 
 CR_PSK = "2d1haXDq5mtlkPk8FTHS8SpMbmTTLsAS3z4dTGc8sAYHiIQqx6ibaO98KUH6pbaq"
 
 _IX_SLEEP_TASKS = 0
 
 
-def make_sleep_task(num_seconds: int, doc_md: str = "", send_email_on_failure: bool = False) -> BashOperator:
+def make_sleep_task(
+    num_seconds: int, doc_md: str = "", send_email_on_failure: bool = False
+) -> BashOperator:
     """
     Return a Task which sleeps for the specified num_seconds.
     """
@@ -18,7 +23,7 @@ def make_sleep_task(num_seconds: int, doc_md: str = "", send_email_on_failure: b
         task_id=f"delay_{_IX_SLEEP_TASKS}_{num_seconds}s",
         bash_command=f"sleep {num_seconds}s",
         doc_md=doc_md,
-        email_on_failure=send_email_on_failure
+        email_on_failure=send_email_on_failure,
     )
     _IX_SLEEP_TASKS += 1
     return task
@@ -48,6 +53,7 @@ def run_gh_workflow(
     ref: str,
     inputs: Dict,
     u_id: Optional[str] = None,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
 ):
     """
     Run a GitHub (Action) Workflow on quine-sh user account.
@@ -75,10 +81,17 @@ def run_gh_workflow(
             ref=ref,
             inputs=inputs,
         ),
+        trigger_rule=trigger_rule,
     )
 
 
-def run_sub_dag(trigger_dag_id: str, sync: bool = True, poke_interval: int = 300, retries: int = 1):
+def run_sub_dag(
+    trigger_dag_id: str,
+    sync: bool = True,
+    poke_interval: int = 300,
+    retries: int = 1,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
+):
     """
     Trigger a sub DAG
 
@@ -100,4 +113,5 @@ def run_sub_dag(trigger_dag_id: str, sync: bool = True, poke_interval: int = 300
         wait_for_completion=sync,
         poke_interval=poke_interval,
         retries=retries,
+        trigger_rule=trigger_rule,
     )
