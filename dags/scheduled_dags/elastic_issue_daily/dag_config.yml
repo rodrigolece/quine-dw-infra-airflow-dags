@@ -25,6 +25,7 @@ envs:
     dag_name_issue_dumptruck: "env_dev_subtask_issue_dumptruck"
     node_pool: "env-dev-pool-es-transform"
     pods_image_version: "latest"
+    elastic_index_name: "github-issue-2023-may-1"
     alert_emails_csv: alex@quine.sh
   prod:
     dag_is_paused_upon_creation: True
@@ -43,4 +44,5 @@ envs:
     dag_name_issue_dumptruck: "env_prod_subtask_issue_dumptruck"
     node_pool: "env-prod-pool-es-transform"
     pods_image_version: "latest"
+    elastic_index_name: "github-issue-2023-may-1"
     alert_emails_csv: alex@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
