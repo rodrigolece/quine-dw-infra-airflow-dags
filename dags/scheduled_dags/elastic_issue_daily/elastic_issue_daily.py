@@ -92,7 +92,7 @@ def es_crud_service_issues_inputs(action: str):
     return {
         "bucket": PROC_BUCKET_NO_EXT(action=action),
         "action": action,
-        "index": "github-issues",
+        "index": config["elastic_index_name"],
         "mapping": "issue",
         "batch_size": "10000",
     }
@@ -154,7 +154,7 @@ with airflow.DAG(
         "trigger_rule": "none_failed",
         "email_on_retry": False,
         "email_on_failure": True,
-        "email": alert_email_recipients
+        "email": alert_email_recipients,
     },
 ) as dag:
 
