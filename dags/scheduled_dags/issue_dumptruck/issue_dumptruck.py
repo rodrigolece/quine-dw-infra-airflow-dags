@@ -10,7 +10,6 @@ from airflow.providers.http.operators.http import SimpleHttpOperator
 
 from airflow_utils.bq_utils import (
     export_dw_table,
-    get_table_num_rows,
     run_sql_delete_internal,
     run_sql_update,
 )
@@ -47,7 +46,6 @@ PODS_NUMBER = 2
 
 # Pass endpoint ID and bearer token to bq_utils functions for ease of use
 # dw-bigquery-ops
-get_table_num_rows_wcfg = partial(get_table_num_rows, config=config)
 run_sql_update_wcfg = partial(run_sql_update, config=config)
 run_sql_delete_internal_wcfg = partial(run_sql_delete_internal, config=config)
 
