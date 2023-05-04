@@ -1,15 +1,17 @@
 from typing import Dict, Optional
 
 from airflow.models import Variable
-from airflow.models.abstractoperator import DEFAULT_TRIGGER_RULE
 from airflow.providers.http.operators.http import SimpleHttpOperator
+from airflow.utils.trigger_rule import TriggerRule
 
 from airflow_utils.bash_http_operator import BashHttpOperator
 from airflow_utils.misc import CR_PSK
 
+TR_NONE_FAILED = TriggerRule.NONE_FAILED
+
 
 def run_sql_delete_internal(
-    table_name: str, not_found_ok: bool, config: Dict, trigger_rule: str = DEFAULT_TRIGGER_RULE
+    table_name: str, not_found_ok: bool, config: Dict, trigger_rule: TriggerRule = TR_NONE_FAILED
 ) -> SimpleHttpOperator:
     """
     Delete table `table_name` via `dw-infra-bigquery-ops`. Will throw an error if table not found
@@ -34,7 +36,7 @@ def run_sql_update(
     query_name: str,
     config: Dict,
     num_days_prior: Optional[int] = 7,
-    trigger_rule: str = DEFAULT_TRIGGER_RULE,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
     **kwargs,
 ) -> SimpleHttpOperator:
     """
@@ -64,7 +66,10 @@ def run_sql_update(
 
 
 def run_sql_insert(
-    dataset: str, query_name: str, config: Dict, trigger_rule: str = DEFAULT_TRIGGER_RULE
+    dataset: str,
+    query_name: str,
+    config: Dict,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
 ) -> SimpleHttpOperator:
     """
     Run query from `dw-infra-bigquery-ops` specified in the file `{dataset}/insert/{query_name}`.
@@ -90,7 +95,7 @@ def run_sql_rename(
     table_name: str,
     new_name: str,
     config: Dict,
-    trigger_rule: str = DEFAULT_TRIGGER_RULE,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
 ) -> SimpleHttpOperator:
     """
     Rename a BQ table within `dataset` from `table_name` to `new_name` via `dw-infra-bigquery-ops`.
@@ -110,7 +115,10 @@ def run_sql_rename(
 
 
 def get_table_num_rows(
-    dataset: str, table_name: str, config: Dict, trigger_rule: str = DEFAULT_TRIGGER_RULE
+    dataset: str,
+    table_name: str,
+    config: Dict,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
 ) -> SimpleHttpOperator:
     """
     Return the number of rows from the BQ table `dataset.table_name` via `dw-bigquery-ops`.
@@ -137,7 +145,7 @@ def export_dw_table(
     bucket_uri: str,
     config: Dict,
     task_id_custom: Optional[str] = None,
-    trigger_rule: str = DEFAULT_TRIGGER_RULE,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
 ) -> SimpleHttpOperator:
     """
     Export the table `dataset`.`table_name` to `bucket_uri` in format `data_format` ("CSV", "JSON",
@@ -180,7 +188,7 @@ def load_gcs_to_bq(
     config: Dict,
     u_id: str = None,
     doc_md_addl: str = "",
-    trigger_rule: str = DEFAULT_TRIGGER_RULE,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
 ) -> BashHttpOperator:
     """
     Load data from GCS -> BQ table.
