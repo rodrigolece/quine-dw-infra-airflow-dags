@@ -112,7 +112,7 @@ with airflow.DAG(
                     "dumptruck_from_table": "daily_quine_users_pr_dump_for_inference",
                 },
             )
-            # --- Subtask complete: load data to BQ and insert into `scraper.github_issue_embeddings`
+            # --- Subtask complete: load data to BQ and insert into `scraper.github_pr_embeddings`
             >> load_gcs_to_bq_wcfg(
                 BUCKET_PRS,
                 PRS_EMB_BUCKETPATH,
@@ -120,6 +120,10 @@ with airflow.DAG(
                 doc_md_addl="Load issue dumptruck Data",
             )
             >> run_sql_insert_wcfg("scraper", "github_pr_embeddings")
+            # calculate average vector
+            >> run_sql_update_wcfg("_internal", "user_prs_normalized_average_vector")
+            # use average vector computed above to calculate issue recommendations
+            >> run_sql_update_wcfg("serving_prod", "github_issue_recommendations_for_users")
             # >> run_sql_delete_internal_wcfg(TBL_INTERNAL_GCS_UPLOAD, not_found_ok=False)
             ,
             DummyOperator(task_id="No_new_PRs_dummy_op")

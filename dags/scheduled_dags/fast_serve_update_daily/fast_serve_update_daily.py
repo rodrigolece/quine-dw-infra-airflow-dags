@@ -73,6 +73,7 @@ table_names = [
     "github_prs_by_user_quine_only",
     "github_repository_jsonify",
     "github_stargazers_cumulative_weekly_by_repo",
+    ""
     # "github_stargazer_graph_by_repo", # Not added yet
     # "github_topic_aggregates_by_author", # Not added yet
     # "github_topic_timeseries_by_author" # Not added yet
@@ -84,7 +85,7 @@ if config["current_env"] == "dev":
     bt_table_prefix = "dev_"
 
 
-def export_dw_table(table_name: str):
+def export_dw_serving_prod_table(table_name: str):
     return export_dw_table_wcfg(
         "serving_prod",
         table_name,
@@ -117,7 +118,9 @@ with airflow.DAG(
     empty_gcs_bucket_task = empty_gcs_bucket(BUCKET, config)
 
     for table_name in table_names:
-        empty_gcs_bucket_task >> export_dw_table(table_name=table_name) >> purge_collection_task
+        empty_gcs_bucket_task \
+        >> export_dw_serving_prod_table(table_name=table_name) \
+        >> purge_collection_task
 
     (
         purge_collection_task
