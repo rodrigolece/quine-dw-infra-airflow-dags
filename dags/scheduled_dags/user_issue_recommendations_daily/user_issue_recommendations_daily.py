@@ -93,7 +93,7 @@ with airflow.DAG(
             "_internal",
             "daily_quine_users_pr_dump"
         )
-        >> get_table_num_rows_wcfg(dataset='_internal', tablename='daily_quine_users_pr_dump')
+        >> get_table_num_rows_wcfg(dataset='_internal', table_name='daily_quine_users_pr_dump')
         >> BranchPythonOperator(
             task_id='continue_if_pr_table_not_empty',
             python_callable=continue_if_nrows_not_emtpy(int(data_daily_quine_users_pr_dump_nrows)),
