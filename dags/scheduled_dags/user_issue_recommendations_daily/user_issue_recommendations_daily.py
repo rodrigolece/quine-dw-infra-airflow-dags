@@ -53,7 +53,7 @@ BUCKET_PRS = config["bucket_prs"]
 PRS_EMB_BUCKETPATH = f"prs_bq_dump/embeddings/{CUR_YYYY_MM_DD}"
 
 
-def continue_if_nrows_not_emtpy(prs_table_nrows: int):
+def continue_if_nrows_not_emtpy(prs_table_nrows):
     def inner_fn(**context):
         print(f'nrows!!: {prs_table_nrows}')
         if prs_table_nrows == 0:
@@ -96,7 +96,7 @@ with airflow.DAG(
         >> get_table_num_rows_wcfg(dataset='_internal', table_name='daily_quine_users_pr_dump')
         >> BranchPythonOperator(
             task_id='continue_if_pr_table_not_empty',
-            python_callable=continue_if_nrows_not_emtpy(int(data_daily_quine_users_pr_dump_nrows)),
+            python_callable=continue_if_nrows_not_emtpy(data_daily_quine_users_pr_dump_nrows),
         )
         # --- Subtask: Dumptruck
         >> [
