@@ -87,20 +87,17 @@ with airflow.DAG(
     },
 ) as dag:
     # >> get_table_num_rows("_internal", "source_gql_issue_metadata")
-    data_daily_quine_users_pr_dump_nrows = (
-        "{{ task_instance.xcom_pull(task_ids='cr_bq_numrows-_internal.daily_quine_users_pr_dump') }}"
-    )
-    continue_if_pr_table_not_empty = BranchPythonOperator(
-        task_id='continue_if_pr_table_not_empty',
-        python_callable=continue_if_nrows_not_emtpy(int(data_daily_quine_users_pr_dump_nrows)),
-    )
+    data_daily_quine_users_pr_dump_nrows = "{{ task_instance.xcom_pull(task_ids='cr_bq_numrows-_internal.daily_quine_users_pr_dump') }}"
     (
         run_sql_update_wcfg(
             "_internal",
             "daily_quine_users_pr_dump"
         )
-        >> get_table_num_rows_wcfg(dataset='_internal', tablename='daily_quine_users_pr_dump')
-        >> continue_if_pr_table_not_empty
+        >> get_table_num_rows_wcfg(dataset='_internal', table_name='daily_quine_users_pr_dump')
+        >> BranchPythonOperator(
+            task_id='continue_if_pr_table_not_empty',
+            python_callable=continue_if_nrows_not_emtpy(int(data_daily_quine_users_pr_dump_nrows)),
+        )
         # --- Subtask: Dumptruck
         >> [
             trigger_dagrun.TriggerDagRunOperator(

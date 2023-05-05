@@ -86,7 +86,7 @@ with airflow.DAG(
         "trigger_rule": "none_failed",
         "email_on_retry": False,
         "email_on_failure": True,
-        "email": alert_email_recipients
+        "email": alert_email_recipients,
     },
 ) as dag:
 
@@ -147,6 +147,7 @@ with airflow.DAG(
             >> run_sql_update(query_name="serving_github_repository", **make_kwargs("_internal"))
             >> run_sql_update(query_name="github_repository", **kwargs)
             >> run_sql_update(query_name="github_repository_jsonify", **kwargs)
+            >> run_sql_update(query_name="library_usage_quine_users", **kwargs)
         )
         task_groups[taskg.group_id] = taskg
 
