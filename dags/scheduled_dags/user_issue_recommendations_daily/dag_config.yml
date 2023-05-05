@@ -6,7 +6,7 @@
 # to the branch it runs on
 # in the Airflow GCS bucket
 
-dag_name: "elastic_pr_update"
+dag_name: "user_issue_recommendations_daily"
 envs:
   dev:
     dag_is_paused_upon_creation: True

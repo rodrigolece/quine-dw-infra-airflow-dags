@@ -5,11 +5,20 @@ from airflow.models import Variable
 from airflow.operators import bash
 from airflow.providers.http.operators.http import SimpleHttpOperator
 from airflow.providers.http.sensors.http import HttpSensor
+from airflow.utils.trigger_rule import TriggerRule
 
 from airflow_utils.misc import CR_PSK
 
+TR_NONE_FAILED = TriggerRule.NONE_FAILED
 
-def resize_pool(direction: str, pool_name: str, to_size: int, config: Dict):
+
+def resize_pool(
+    direction: str,
+    pool_name: str,
+    to_size: int,
+    config: Dict,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
+):
     """
     Resize a node pool to size `to_size`. `Direction` must be in {"up", "down"} but is for
     display purposes only.
@@ -26,11 +35,17 @@ def resize_pool(direction: str, pool_name: str, to_size: int, config: Dict):
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
         },
+        trigger_rule=trigger_rule,
     )
 
 
 def create_replicaset(
-    display_name: str, endpoint: str, num_pods: int, image_label: str, config: Dict
+    display_name: str,
+    endpoint: str,
+    num_pods: int,
+    image_label: str,
+    config: Dict,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
 ):
     """
     Create replicaset via `dw-infra-gcp-admin` using the endpoint specified. The display name
@@ -49,10 +64,13 @@ def create_replicaset(
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
         },
+        trigger_rule=trigger_rule,
     )
 
 
-def delete_replicaset(display_name: str, endpoint: str, config: Dict):
+def delete_replicaset(
+    display_name: str, endpoint: str, config: Dict, trigger_rule: TriggerRule = TR_NONE_FAILED
+):
     """
     Delete replicaset via `dw-infra-gcp-admin` using the endpoint specified. The display name
     is used to create the task id and the doc string only.
@@ -70,6 +88,7 @@ def delete_replicaset(display_name: str, endpoint: str, config: Dict):
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
         },
+        trigger_rule=trigger_rule,
     )
 
 
@@ -81,6 +100,7 @@ def populate_bucket_to_bucket_queue(
     config: Dict,
     bucket_sink: Optional[str] = None,
     u_id: Optional[str] = None,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
 ):
     """
     Populate queue with Bucket-to-Bucket schema. This is a standard schema that facilitates
@@ -107,6 +127,7 @@ def populate_bucket_to_bucket_queue(
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
         },
+        trigger_rule=trigger_rule,
     )
 
 
@@ -117,7 +138,7 @@ def populate_queue_generic(
     config: Dict,
     u_id: str = None,
     doc_md_addl="",
-    trigger_rule: str = "none_failed",
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
 ):
     """
     Populate a queue using endpoint `endpoint` with `params`.
@@ -153,9 +174,7 @@ def populate_queue_generic(
 
 
 def purge_queue_for_job(
-    job_type: str,
-    config: Dict,
-    u_id: str = None,
+    job_type: str, config: Dict, u_id: str = None, trigger_rule: TriggerRule = TR_NONE_FAILED
 ):
     """
     Purge the queue that corresponds to the selected 'job_type'.
@@ -183,6 +202,7 @@ def purge_queue_for_job(
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
         },
+        trigger_rule=trigger_rule,
     )
 
 
@@ -201,7 +221,12 @@ def check_queue_is_empty(response) -> bool:
 
 
 def await_queue_exhaustion(
-    subscription_id: str, poke_interval: int, empty_for: int, task_id: str, config: Dict
+    subscription_id: str,
+    poke_interval: int,
+    empty_for: int,
+    task_id: str,
+    config: Dict,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
 ):
     """
     Wait for a Pub/Sub subscription to become empty and to have remained empty for the past
@@ -228,6 +253,7 @@ def await_queue_exhaustion(
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
         },
+        trigger_rule=trigger_rule,
     )
 
 
@@ -235,7 +261,12 @@ def await_queue_exhaustion(
 
 
 def gcs_copy_files(
-    bucket: str, path_from: str, path_to: str, config: Dict, u_id: Optional[str] = None
+    bucket: str,
+    path_from: str,
+    path_to: str,
+    config: Dict,
+    u_id: Optional[str] = None,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
 ):
     """
     Copy files from `path_from` within GCS `bucket` to `path_to`.
@@ -269,10 +300,16 @@ def gcs_copy_files(
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
         },
+        trigger_rule=trigger_rule,
     )
 
 
-def get_auth_token_cloud_run(host: str, task_id: str, display_name: Optional[str] = None):
+def get_auth_token_cloud_run(
+    host: str,
+    task_id: str,
+    display_name: Optional[str] = None,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
+):
     """
     Get an Auth0 token to authenticate to a Cloud Run service. The token will expire after 1 hour.
 
@@ -290,10 +327,13 @@ def get_auth_token_cloud_run(host: str, task_id: str, display_name: Optional[str
         task_id=task_id,
         doc_md="Get an auth token for GCP Cloud Run ({display_name})",
         bash_command=f'gcloud auth print-identity-token "--audiences={host}"',
+        trigger_rule=trigger_rule,
     )
 
 
-def purge_collection(collection_name: str, config: Dict):
+def purge_collection(
+    collection_name: str, config: Dict, trigger_rule: TriggerRule = TR_NONE_FAILED
+):
     return SimpleHttpOperator(
         task_id=f"purge_recles_{collection_name}_collection",
         doc_md="Purge the firestore collection used by recles jobs",
@@ -306,10 +346,11 @@ def purge_collection(collection_name: str, config: Dict):
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
         },
+        trigger_rule=trigger_rule,
     )
 
 
-def empty_gcs_bucket(bucket_name: str, config: Dict):
+def empty_gcs_bucket(bucket_name: str, config: Dict, trigger_rule: TriggerRule = TR_NONE_FAILED):
     return SimpleHttpOperator(
         task_id=f"empty_gcs_{bucket_name}_bucket_contents",
         doc_md="Purge the firestore collection used by recles jobs",
@@ -322,4 +363,5 @@ def empty_gcs_bucket(bucket_name: str, config: Dict):
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
         },
+        trigger_rule=trigger_rule,
     )

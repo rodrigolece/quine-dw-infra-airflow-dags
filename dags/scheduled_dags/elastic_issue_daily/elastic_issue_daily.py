@@ -179,7 +179,7 @@ with airflow.DAG(
             retries=1,
             conf={
                 "dumptruck_from_dataset": "temp",
-                "dumptruck_from_table": "es_index_issue_dump_for_inference",
+                    "dumptruck_from_table": "es_index_issue_dump_for_inference",
             },
         )
         # --- Subtask complete: load data to BQ and insert into `scraper.github_issue_embeddings`
