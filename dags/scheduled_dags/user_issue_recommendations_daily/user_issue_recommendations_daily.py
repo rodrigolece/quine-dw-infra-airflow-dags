@@ -87,44 +87,44 @@ with airflow.DAG(
     },
 ) as dag:
     # >> get_table_num_rows("_internal", "source_gql_issue_metadata")
-    data_daily_quine_users_pr_dump_nrows = "{{ task_instance.xcom_pull(task_ids='cr_bq_numrows-_internal.daily_quine_users_pr_dump') }}"
+    data_daily_quine_users_pr_dump_nrows = "{{ task_instance.xcom_pull(task_ids='cr_bq_numrows-temp.daily_quine_users_pr_dump_for_inference') }}"
+
+    skip_if_no_new_prs =  BranchPythonOperator(
+        task_id='continue_if_pr_table_not_empty',
+        python_callable=continue_if_nrows_not_emtpy(data_daily_quine_users_pr_dump_nrows),
+    )
     (
         run_sql_update_wcfg(
             "_internal",
             "daily_quine_users_pr_dump"
         )
-        >> get_table_num_rows_wcfg(dataset='_internal', table_name='daily_quine_users_pr_dump')
-        >> BranchPythonOperator(
-            task_id='continue_if_pr_table_not_empty',
-            python_callable=continue_if_nrows_not_emtpy(data_daily_quine_users_pr_dump_nrows),
+        >> get_table_num_rows_wcfg(dataset='temp', table_name='daily_quine_users_pr_dump_for_inference')
+        >> skip_if_no_new_prs
+        >> trigger_dagrun.TriggerDagRunOperator(
+            task_id=config["dag_name_pr_dumptruck"],
+            trigger_dag_id=config["dag_name_pr_dumptruck"],
+            wait_for_completion=True,
+            poke_interval=60 * 5,
+            retries=1,
+            conf={
+                "dumptruck_from_dataset": "temp",
+                "dumptruck_from_table": "daily_quine_users_pr_dump_for_inference",
+            },
         )
-        # --- Subtask: Dumptruck
-        >> [
-            trigger_dagrun.TriggerDagRunOperator(
-                task_id=config["dag_name_pr_dumptruck"],
-                trigger_dag_id=config["dag_name_pr_dumptruck"],
-                wait_for_completion=True,
-                poke_interval=60 * 5,
-                retries=1,
-                conf={
-                    "dumptruck_from_dataset": "temp",
-                    "dumptruck_from_table": "daily_quine_users_pr_dump_for_inference",
-                },
-            )
-            # --- Subtask complete: load data to BQ and insert into `scraper.github_pr_embeddings`
-            >> load_gcs_to_bq_wcfg(
-                BUCKET_PRS,
-                PRS_EMB_BUCKETPATH,
-                f"_internal.{TBL_INTERNAL_GCS_UPLOAD}",
-                doc_md_addl="Load issue dumptruck Data",
-            )
-            >> run_sql_insert_wcfg("scraper", "github_pr_embeddings")
-            # calculate average vector
-            >> run_sql_update_wcfg("_internal", "user_prs_normalized_average_vector")
-            # use average vector computed above to calculate issue recommendations
-            >> run_sql_update_wcfg("serving_prod", "github_issue_recommendations_for_users")
-            # >> run_sql_delete_internal_wcfg(TBL_INTERNAL_GCS_UPLOAD, not_found_ok=False)
-            ,
-            DummyOperator(task_id="No_new_PRs_dummy_op")
-        ]
+        # --- Subtask complete: load data to BQ and insert into `scraper.github_pr_embeddings`
+        >> load_gcs_to_bq_wcfg(
+            BUCKET_PRS,
+            PRS_EMB_BUCKETPATH,
+            f"_internal.{TBL_INTERNAL_GCS_UPLOAD}",
+            doc_md_addl="Load issue dumptruck Data",
+        )
+        >> run_sql_insert_wcfg("scraper", "github_pr_embeddings")
+        # calculate average vector
+        >> run_sql_update_wcfg("_internal", "user_prs_normalized_average_vector")
+        # use average vector computed above to calculate issue recommendations
+        >> run_sql_update_wcfg("serving_prod", "github_issue_recommendations_for_users")
+        # >> run_sql_delete_internal_wcfg(TBL_INTERNAL_GCS_UPLOAD, not_found_ok=False)
+
+        >> skip_if_no_new_prs
+        >> DummyOperator(task_id="No_new_PRs_dummy_op")
     )
