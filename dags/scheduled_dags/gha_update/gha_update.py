@@ -89,7 +89,6 @@ with airflow.DAG(
         "email": alert_email_recipients,
     },
 ) as dag:
-
     task_groups = {}
     with TaskGroup(group_id="detail_dataset") as taskg:
         kwargs = make_kwargs("detail")
@@ -140,10 +139,11 @@ with airflow.DAG(
         }
 
         # pylint: disable=expression-not-assigned
+        ## Currently not using the user PR tables, changes Issue Matching model strategy
         (
-            run_sql_update(query_name="github_prs_by_user", **kwargs)
-            >> run_sql_update(query_name="github_prs_by_user_quine_only", **kwargs)
-            >> run_sql_update(query_name="github_stargazers_cumulative_weekly_by_repo", **kwargs)
+            # run_sql_update(query_name="github_prs_by_user", **kwargs)
+            # >> run_sql_update(query_name="github_prs_by_user_quine_only", **kwargs) >>
+            run_sql_update(query_name="github_stargazers_cumulative_weekly_by_repo", **kwargs)
             >> run_sql_update(query_name="serving_github_repository", **make_kwargs("_internal"))
             >> run_sql_update(query_name="github_repository", **kwargs)
             >> run_sql_update(query_name="github_repository_jsonify", **kwargs)
