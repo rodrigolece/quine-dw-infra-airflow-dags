@@ -23,7 +23,7 @@ URL_CLOUD_RUN_K8S = "https://dw-kube-administrator-zxnkewquuq-uw.a.run.app"
 
 
 NODES_NUMBER = 1
-PODS_NUMBER = 8
+PODS_NUMBER = 2
 PODS_IMAGE_VERSION = config["pods_image_version"]
 
 
