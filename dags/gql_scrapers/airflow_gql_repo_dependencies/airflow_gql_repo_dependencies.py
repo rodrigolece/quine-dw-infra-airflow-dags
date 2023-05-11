@@ -2,7 +2,7 @@ import datetime
 
 import airflow
 
-from airflow_utils.bq_utils import get_table_num_rows, run_sql_delete_internal, run_sql_update
+from airflow_utils.bq_utils import get_table_num_rows, run_sql_update
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import (
     await_queue_exhaustion,
@@ -24,7 +24,7 @@ RETRIES = 1
 RETRY_DELAY = datetime.timedelta(minutes=10)
 
 NODES_NUMBER = 1
-PODS_NUMBER = 1
+PODS_NUMBER = 6
 PODS_IMAGE_VERSION = config["pods_image_version"]
 
 
@@ -104,8 +104,7 @@ with airflow.DAG(
 
     # pylint: disable=expression-not-assigned
     (
-        run_sql_delete_internal(SOURCE_TABLE_NAME, not_found_ok=False, config=config)
-        >> run_sql_update("_internal", SOURCE_TABLE_NAME, config=config)
+        run_sql_update("_internal", SOURCE_TABLE_NAME, config=config)
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> make_sleep_task(num_seconds=30)
         >> get_table_num_rows("_internal", SOURCE_TABLE_NAME, config=config)
