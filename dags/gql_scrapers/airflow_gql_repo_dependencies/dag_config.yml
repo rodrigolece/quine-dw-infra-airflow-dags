@@ -1,0 +1,36 @@
+# All dag configs, e.g. name, schedule cron string, etc. should be placed in this file
+# The dag name as a key is *mandatory* and is used in an intermediary build step in GH actions
+# Each entry will result in GCS having two deployed version prefixed by "env_{env_name}_".
+
+# Example: given a "my_dag" entry in this file, GH actions will build "env_dev_my_dag" and "env_prod_my_dag", according
+# to the branch it runs on
+# in the Airflow GCS bucket
+
+dag_name: "subtask_gql_repo_dependencies"
+envs:
+  dev:
+    dag_is_paused_upon_creation: True
+    dag_schedule_interval: null
+    dag_catchup: False
+    cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
+    cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
+    cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
+    cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
+    node_pool: "env-dev-pool-gql-repo-dependencies"
+    pods_image_version: latest
+    queue_sub_id: "env-dev-gql-repo-dependencies-sub"
+    queue_topic_id: "env-dev-gql-repo-dependencies"
+    alert_emails_csv: rodrigolece@quine.sh
+  prod:
+    dag_is_paused_upon_creation: True
+    dag_schedule_interval: null
+    dag_catchup: False
+    cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
+    cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
+    cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
+    cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"
+    node_pool: "env-prod-pool-gql-repo-dependencies"
+    pods_image_version: latest
+    queue_sub_id: "env-prod-gql-repo-dependencies-sub"
+    queue_topic_id: "env-prod-gql-repo-dependencies"
+    alert_emails_csv: alex@quine.sh,rodrigolece@quine.sh,tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
