@@ -22,7 +22,7 @@ envs:
     queue_sub_id: "env-dev-elasticsearch-preproc-sub"
     node_pool: "env-dev-pool-es-transform"
     pods_image_version: "latest"
-    elastic_index_name: "github-repository-2023-april-20"
+    elastic_index_name: "github-repository-2023-may-10"
     alert_emails_csv: alex@quine.sh
   prod:
     dag_is_paused_upon_creation: True
@@ -38,5 +38,5 @@ envs:
     queue_sub_id: "env-prod-elasticsearch-preproc-sub"
     node_pool: "env-prod-pool-es-transform"
     pods_image_version: "latest"
-    elastic_index_name: "github-repository-2023-april-20"
+    elastic_index_name: "github-repository-2023-may-10"
     alert_emails_csv: alex@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com

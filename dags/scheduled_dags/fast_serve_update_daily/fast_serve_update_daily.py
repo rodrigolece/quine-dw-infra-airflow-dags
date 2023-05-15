@@ -1,5 +1,6 @@
 import datetime
 from functools import partial
+
 import airflow
 
 from airflow_utils.bq_utils import export_dw_table, run_sql_update
@@ -7,10 +8,12 @@ from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import (
     await_queue_exhaustion,
     create_replicaset,
-    purge_queue_for_job,
     delete_replicaset,
+    empty_gcs_bucket,
     populate_queue_generic,
-    resize_pool, purge_collection, empty_gcs_bucket,
+    purge_collection,
+    purge_queue_for_job,
+    resize_pool,
 )
 from airflow_utils.misc import CR_PSK, make_sleep_task
 from airflow_utils.skip_utils import skip_if_specified
@@ -42,8 +45,8 @@ BUCKET = config["queue_bucket_source"]
 
 
 def populate_gcs_to_bt_queue(
-        u_id: str = None,
-        trigger_rule: str = "none_failed",
+    u_id: str = None,
+    trigger_rule: str = "none_failed",
 ):
     """
     Populate the feeder queue for the ES transform as for processing repo data for an action
@@ -56,7 +59,7 @@ def populate_gcs_to_bt_queue(
         "path_sink": "",
         "integer_fields": "",
         "date_fields": "",
-        "additional_info": ""
+        "additional_info": "",
     }
     return populate_queue_generic_wcfg(
         config["queue_topic_id"],
@@ -70,7 +73,8 @@ def populate_gcs_to_bt_queue(
 # =======================================================================================
 # env_dev_github_stargazers_cumulative_weekly_by_repo
 table_names = [
-    "github_prs_by_user_quine_only",
+    # "github_prs_by_user_quine_only", ## Currently not using this table, changed strategy
+    # for Issue Matching model
     "github_repository_jsonify",
     "github_stargazers_cumulative_weekly_by_repo",
     "gh_issues_issues_cnt_for_user_by_repo", # issue recommendations
@@ -80,7 +84,7 @@ table_names = [
     # "github_topic_timeseries_by_author" # Not added yet
 ]
 
-bt_table_prefix = ''
+bt_table_prefix = ""
 if config["current_env"] == "dev":
     # we're not using env_dev, because some table names are too long and it's a pain to change them
     bt_table_prefix = "dev_"
@@ -88,40 +92,38 @@ if config["current_env"] == "dev":
 
 def export_dw_serving_prod_table(table_name: str):
     return export_dw_table_wcfg(
-        "serving_prod",
-        table_name,
-        "CSV",
-        None,
-        f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv"
+        "serving_prod", table_name, "CSV", None, f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv"
     )
 
 
 with airflow.DAG(
-        config["dag_name"],
-        f"catchup={config['dag_catchup']}",
-        is_paused_upon_creation=config["dag_is_paused_upon_creation"],
-        start_date=datetime.datetime(2023, 3, 29),
-        schedule_interval=config["dag_schedule_interval"],
-        max_active_runs=1,
-        default_args={
-            "owner": OWNER,
-            "retries": RETRIES,
-            "retry_delay": RETRY_DELAY,
-            "pre_execute": skip_if_specified,
-            "trigger_rule": "none_failed",
-            "email_on_retry": False,
-            "email_on_failure": True,
-            "email": alert_email_recipients
-        },
+    config["dag_name"],
+    f"catchup={config['dag_catchup']}",
+    is_paused_upon_creation=config["dag_is_paused_upon_creation"],
+    start_date=datetime.datetime(2023, 3, 29),
+    schedule_interval=config["dag_schedule_interval"],
+    max_active_runs=1,
+    default_args={
+        "owner": OWNER,
+        "retries": RETRIES,
+        "retry_delay": RETRY_DELAY,
+        "pre_execute": skip_if_specified,
+        "trigger_rule": "none_failed",
+        "email_on_retry": False,
+        "email_on_failure": True,
+        "email": alert_email_recipients,
+    },
 ) as dag:
     # execute these in parallel
     purge_collection_task = purge_collection(config["deduplicator_collection_name"], config)
     empty_gcs_bucket_task = empty_gcs_bucket(BUCKET, config)
 
     for table_name in table_names:
-        empty_gcs_bucket_task \
-        >> export_dw_serving_prod_table(table_name=table_name) \
-        >> purge_collection_task
+        (
+            empty_gcs_bucket_task
+            >> export_dw_serving_prod_table(table_name=table_name)
+            >> purge_collection_task
+        )
 
     (
         purge_collection_task
@@ -145,7 +147,7 @@ with airflow.DAG(
         )
         >> delete_replicaset_wcfg(
             display_name="dw_fast_serve_bt_import",
-            endpoint="/kube-entity/replicaset/delete/fast_serve_bt_import"
+            endpoint="/kube-entity/replicaset/delete/fast_serve_bt_import",
         )
         >> resize_pool_wcfg("down", config["node_pool"], to_size=0)
     )
