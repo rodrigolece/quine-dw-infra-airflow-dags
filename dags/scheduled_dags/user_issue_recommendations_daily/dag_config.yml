@@ -24,7 +24,7 @@ envs:
   prod:
     dag_is_paused_upon_creation: True
     dag_catchup: False
-    dag_schedule_interval: "0 8 * * 1,2,3,4,5,6,7"
+    dag_schedule_interval: "0 4 * * 1,2,3,4,5,6,7" # should run before dw-fast-serve
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
