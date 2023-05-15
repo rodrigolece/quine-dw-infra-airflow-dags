@@ -2,7 +2,7 @@ import datetime
 
 import airflow
 
-from airflow_utils.bq_utils import run_sql_insert, run_sql_update
+from airflow_utils.bq_utils import run_sql_delete_internal, run_sql_insert, run_sql_update
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import (
     await_queue_exhaustion,
@@ -14,7 +14,6 @@ from airflow_utils.gcp_admin_utils import (
 )
 from airflow_utils.misc import CR_PSK, make_sleep_task
 from airflow_utils.skip_utils import skip_if_specified
-
 
 config = get_dag_config(__file__)
 alert_email_recipients = config["alert_emails_csv"].split(",")
@@ -44,10 +43,9 @@ with airflow.DAG(
         "trigger_rule": "none_failed",
         "email_on_retry": False,
         "email_on_failure": True,
-        "email": alert_email_recipients
+        "email": alert_email_recipients,
     },
 ) as dag:
-
     # LARGER TASK SPECS
     RS_NAME = "devrank_language_topics"
     SOURCE_TABLE_FIRST_PASS = "source_pagination_github"
@@ -108,6 +106,9 @@ with airflow.DAG(
         >> run_sql_update(
             dataset="_internal", query_name="devrank_authorship_by_repo", config=config
         )
+        >> run_sql_delete_internal(
+            table_name="devrank_results_staging_ready", not_found_ok=True, config=config
+        )
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> make_sleep_task(num_seconds=30)
         >> create_rs
@@ -122,7 +123,6 @@ with airflow.DAG(
         >> await_queue
         >> delete_rs
         >> resize_pool("down", config["node_pool"], to_size=0, config=config)
-        >> run_sql_insert(
-            dataset="devrank", query_name="authorship_by_repo", config=config
-        )
+        >> run_sql_insert(dataset="devrank", query_name="postprocess_results", config=config)
+        >> run_sql_insert(dataset="devrank", query_name="authorship_by_repo", config=config)
     )
