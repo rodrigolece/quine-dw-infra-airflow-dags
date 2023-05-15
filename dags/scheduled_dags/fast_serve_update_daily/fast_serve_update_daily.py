@@ -72,7 +72,9 @@ def populate_gcs_to_bt_queue(
 table_names = [
     "github_prs_by_user_quine_only",
     "github_repository_jsonify",
-    "github_stargazers_cumulative_weekly_by_repo"
+    "github_stargazers_cumulative_weekly_by_repo",
+    "gh_issues_issues_cnt_for_user_by_repo", # issue recommendations
+    "gh_issues_for_user_by_repo_sorted" # issue recommendations
     # "github_stargazer_graph_by_repo", # Not added yet
     # "github_topic_aggregates_by_author", # Not added yet
     # "github_topic_timeseries_by_author" # Not added yet
