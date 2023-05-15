@@ -70,6 +70,7 @@ def run_sql_insert(
     query_name: str,
     config: Dict,
     trigger_rule: TriggerRule = TR_NONE_FAILED,
+    **kwargs,
 ) -> SimpleHttpOperator:
     """
     Run query from `dw-infra-bigquery-ops` specified in the file `{dataset}/insert/{query_name}`.
@@ -82,7 +83,12 @@ def run_sql_insert(
         http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
         endpoint="/insert",
         method="GET",
-        data={"psk": CR_PSK, "dataset": dataset, "query": query_name},
+        data={
+            "psk": CR_PSK,
+            "dataset": dataset,
+            "query": query_name,
+            **kwargs,
+        },
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
         },
