@@ -62,9 +62,8 @@ with airflow.DAG(
 
         # pylint: disable=expression-not-assigned
         (
-            run_sql_update(query_name="devrank_github_user_scores.sql", **kwargs)
-            # NB: above cannot be skipped because it creates famous_for and top_lang tables
-            >> run_sql_update(query_name="devrank_quine_user_scores.sql", **kwargs)
+            run_sql_update(query_name="devrank_github_user_scores", **kwargs)
+            >> run_sql_update(query_name="devrank_quine_user_scores", **kwargs)
         )
         task_groups[taskg.group_id] = taskg
 
