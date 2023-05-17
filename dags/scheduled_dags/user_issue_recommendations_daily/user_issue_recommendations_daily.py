@@ -125,7 +125,7 @@ with airflow.DAG(
         "_internal", "user_prs_normalized_average_vector")
 
     build_serving_prod_table = run_sql_update_wcfg(
-        "serving_prod", "github_issue_recommendations_for_users")
+        "serving_prod", "github_issue_recommendations_for_users", day_of_execution_str="doestr_{{ds_nodash}}")
     dummy_op = DummyOperator(task_id="No_new_PRs_dummy_op")
 
     daily_quine_users_pr_dump \

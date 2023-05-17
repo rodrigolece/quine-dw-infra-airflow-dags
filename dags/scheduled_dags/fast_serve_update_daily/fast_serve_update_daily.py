@@ -78,7 +78,8 @@ table_names = [
     "github_repository_jsonify",
     "github_stargazers_cumulative_weekly_by_repo",
     "gh_issues_issues_cnt_for_user_by_repo", # issue recommendations
-    "gh_issues_for_user_by_repo_sorted" # issue recommendations
+    "gh_issues_sorted_by_score_for_user_by_repo", # issue recommendations,
+    "gh_issues_count_for_user_by_repo_filtered" # issue recommendations
     # "github_stargazer_graph_by_repo", # Not added yet
     # "github_topic_aggregates_by_author", # Not added yet
     # "github_topic_timeseries_by_author" # Not added yet
