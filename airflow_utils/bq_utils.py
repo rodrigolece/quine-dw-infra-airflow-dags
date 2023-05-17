@@ -38,14 +38,14 @@ def run_sql_update(
     num_days_prior: Optional[int] = 7,
     trigger_rule: TriggerRule = TR_NONE_FAILED,
     **kwargs,
-) -> SimpleHttpOperator:
+) -> BashHttpOperator:
     """
     Run query from `dw-infra-bigquery-ops` specified in the file `{dataset}/update/{query_name}`.
     `num_days_prior` is a standard argument to many of these queries; can be ignored if not used.
 
     Non-standard query parameters can be specified as kwargs.
     """
-    return SimpleHttpOperator(
+    return BashHttpOperator(
         task_id=f"cr_run_sql_{dataset}--{query_name}",
         doc_md=f"Run the script {dataset}--{query_name} within BQ",
         http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
