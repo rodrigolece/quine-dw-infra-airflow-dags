@@ -5,7 +5,6 @@ from typing import List
 
 import airflow
 from airflow.operators.python import get_current_context, BranchPythonOperator, PythonOperator
-from airflow.operators.dummy import DummyOperator
 from airflow.decorators import task
 
 from airflow_utils.bq_utils import export_dw_table, purge_bt_rows_by_date
@@ -96,12 +95,11 @@ if config["current_env"] == "dev":
     # we're not using env_dev, because some table names are too long and it's a pain to change them
     bt_table_prefix = "dev_"
 
-
-default_empty_override_conf_obj = {
-    "override_tables": {
-        "update": {"tables": []},
-        "purge": {"except_date_str": None, "tables": []}},
-}
+# default_empty_override_conf_obj = {
+#     "override_tables": {
+#         "update": {"tables": []},
+#         "purge": {"except_date_str": None, "tables": []}},
+# }
 
 
 @task
@@ -174,64 +172,9 @@ with airflow.DAG(
     to_purge_tables = get_override_or_default_purge_bt_tables()
     to_purge_except_date = get_override_or_default_purge_bt_tables_except_date()
 
-    # use_override_tables_if_present_else_default_op = BranchPythonOperator(
-    #     task_id='continue_if_pr_table_not_empty',
-    #     python_callable=use_override_tables_if_present_else_default(to_update_tables),
-    # )
-
-    # base_tables_dummy_op = DummyOperator(task_id="base_tables_dummy_op")
-    # overridden_tables_dummy_op = DummyOperator(task_id="overridden_tables_dummy_op")
-
-    # if len(update_tables) > 0:
-    #
-    # else:
-    #     for table_name in table_names:
-    #         (
-    #                 empty_gcs_bucket_task
-    #                 >> export_dw_serving_prod_table(table_name=table_name)
-    #                 >> purge_collection_task
-    #         )
-
-    # >> use_override_tables_if_present_else_default_op \
-    # >> base_tables_dummy_op \
-
-    # empty_gcs_bucket_task \
-    # >> purge_collection_task \
-    # >> use_override_tables_if_present_else_default_op \
-    # >> base_tables_dummy_op \
-    # >> export_dw_table_wcfg.partial(
-    #     dataset="serving_prod",
-    #     # table_name= str,
-    #     data_format="CSV",
-    #     compression=None,
-    # ).expand(
-    #     table_name=default_update_table_names,
-    #     # bucket_uri=f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv"
-    #     bucket_uri=list(map(
-    #         lambda table_name: f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv",
-    #         default_update_table_names)
-    #     )
-    # ) \
-    # >> purge_collection_task
-    #
-    # use_override_tables_if_present_else_default_op \
-    # >> overridden_tables_dummy_op \
-    # >> export_dw_table_wcfg.partial(
-    #     dataset="serving_prod",
-    #     # table_name= str,
-    #     data_format="CSV",
-    #     compression=None,
-    # ).expand(
-    #     table_name=update_tables,
-    #     # bucket_uri=f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv"
-    #     bucket_uri=list(map(
-    #         lambda table_name: f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv",
-    #         update_tables)
-    #     )
-    # ) >> purge_collection_task
-
     empty_gcs_bucket_task \
     >> purge_collection_task \
+    >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config) \
     >> export_dw_table.partial(
         config=config,
         dataset="serving_prod",
@@ -246,15 +189,12 @@ with airflow.DAG(
             to_update_tables)
         )
     ) \
-    >> purge_collection_task \
-    >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config) \
     >> create_replicaset_wcfg(
         display_name="dw_fast_serve_bt_import",
         endpoint="/kube-entity/replicaset/create/fast_serve_bt_import",
         num_pods=PODS_NUMBER,
         image_label=config["pods_image_version"],
     ) \
-    >> make_sleep_task(num_seconds=120) \
     >> populate_gcs_to_bt_queue() \
     >> resize_pool_wcfg("up", config["node_pool"], to_size=1) \
     >> make_sleep_task(num_seconds=300) \
