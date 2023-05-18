@@ -233,3 +233,35 @@ def load_gcs_to_bq(
         check_response_callable=lambda res: "success" in res.lower(),
         trigger_rule=trigger_rule,
     )
+
+
+def purge_bt_rows_by_date(
+    bt_table_name: str,
+    date: str,
+    config: Dict,
+    task_id_custom: Optional[str] = None,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
+) -> SimpleHttpOperator:
+    """
+    Delete all rows with indexes that end in '|#|date' in supplied BT table.
+    """
+    task_id = task_id_custom
+    if not task_id_custom:
+        task_id = f"purge_bt_rows_{bt_table_name}"
+
+    return SimpleHttpOperator(
+        task_id=task_id,
+        doc_md=f"Delete old rows in the table {bt_table_name} from BT",
+        http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
+        endpoint="/purge-rows-before-date",
+        method="GET",
+        data={
+            "psk": CR_PSK,
+            "table": bt_table_name,
+            "date": date
+        },
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
+        },
+        trigger_rule=trigger_rule,
+    )

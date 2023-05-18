@@ -1,9 +1,13 @@
 import datetime
+import json
 from functools import partial
+from typing import List
 
 import airflow
+from airflow.operators.python import get_current_context, BranchPythonOperator, PythonOperator
+from airflow.decorators import task
 
-from airflow_utils.bq_utils import export_dw_table, run_sql_update
+from airflow_utils.bq_utils import export_dw_table, purge_bt_rows_by_date
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import (
     await_queue_exhaustion,
@@ -30,7 +34,7 @@ PODS_NUMBER = 1
 create_replicaset_wcfg = partial(create_replicaset, config=config)
 delete_replicaset_wcfg = partial(delete_replicaset, config=config)
 
-export_dw_table_wcfg = partial(export_dw_table, config=config)
+purge_bt_rows_by_date_wcfg = partial(purge_bt_rows_by_date, config=config)
 
 # dw-infra-gcp-admin
 await_queue_exhaustion_wcfg = partial(await_queue_exhaustion, config=config)
@@ -45,8 +49,8 @@ BUCKET = config["queue_bucket_source"]
 
 
 def populate_gcs_to_bt_queue(
-    u_id: str = None,
-    trigger_rule: str = "none_failed",
+        u_id: str = None,
+        trigger_rule: str = "none_failed",
 ):
     """
     Populate the feeder queue for the ES transform as for processing repo data for an action
@@ -72,82 +76,140 @@ def populate_gcs_to_bt_queue(
 
 # =======================================================================================
 # env_dev_github_stargazers_cumulative_weekly_by_repo
-table_names = [
+default_update_table_names = [
     # "github_prs_by_user_quine_only", ## Currently not using this table, changed strategy
     # for Issue Matching model
     "github_repository_jsonify",
     "github_stargazers_cumulative_weekly_by_repo",
-    "gh_issues_issues_cnt_for_user_by_repo", # issue recommendations
-    "gh_issues_for_user_by_repo_sorted" # issue recommendations
+
     # "github_stargazer_graph_by_repo", # Not added yet
     # "github_topic_aggregates_by_author", # Not added yet
     # "github_topic_timeseries_by_author" # Not added yet
 ]
+
+default_purge_table_names = []
+default_purge_bt_tables_except_datestr = None
 
 bt_table_prefix = ""
 if config["current_env"] == "dev":
     # we're not using env_dev, because some table names are too long and it's a pain to change them
     bt_table_prefix = "dev_"
 
+# default_empty_override_conf_obj = {
+#     "override_tables": {
+#         "update": {"tables": []},
+#         "purge": {"except_date_str": None, "tables": []}},
+# }
 
-def export_dw_serving_prod_table(table_name: str):
-    return export_dw_table_wcfg(
-        "serving_prod", table_name, "CSV", None, f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv"
-    )
+
+@task
+def get_override_or_default_update_tables():
+    conf = get_current_context()["dag_run"].conf or {}
+    obj = conf.get("override_tables", None)
+    if obj is None:
+        return default_update_table_names
+    return obj["update"]["tables"]
+
+
+@task
+def get_override_or_default_purge_bt_tables():
+    conf = get_current_context()["dag_run"].conf or {}
+    obj = conf.get("override_tables", None)
+    if obj is None:
+        return default_purge_table_names
+    return obj["purge"]["tables"]
+
+
+@task
+def get_override_or_default_purge_bt_tables_except_datestr():
+    conf = get_current_context()["dag_run"].conf or {}
+    obj = conf.get("override_tables", None)
+    if obj is None:
+        return default_purge_bt_tables_except_datestr
+    return obj["purge"]["except_date_str"]
+
+
+def use_override_tables_if_present_else_default(override_tables: List[str]):
+    def inner_fn(**context):
+        if len(override_tables) > 0:
+            return "base_tables_dummy_op"
+        return "overridden_tables_dummy_op"
+
+    return inner_fn
 
 
 with airflow.DAG(
-    config["dag_name"],
-    f"catchup={config['dag_catchup']}",
-    is_paused_upon_creation=config["dag_is_paused_upon_creation"],
-    start_date=datetime.datetime(2023, 3, 29),
-    schedule_interval=config["dag_schedule_interval"],
-    max_active_runs=1,
-    default_args={
-        "owner": OWNER,
-        "retries": RETRIES,
-        "retry_delay": RETRY_DELAY,
-        "pre_execute": skip_if_specified,
-        "trigger_rule": "none_failed",
-        "email_on_retry": False,
-        "email_on_failure": True,
-        "email": alert_email_recipients,
-    },
+        config["dag_name"],
+        f"catchup={config['dag_catchup']}",
+        is_paused_upon_creation=config["dag_is_paused_upon_creation"],
+        start_date=datetime.datetime(2023, 3, 29),
+        schedule_interval=config["dag_schedule_interval"],
+        max_active_runs=1,
+        default_args={
+            "owner": OWNER,
+            "retries": RETRIES,
+            "retry_delay": RETRY_DELAY,
+            "pre_execute": skip_if_specified,
+            "trigger_rule": "none_failed",
+            "email_on_retry": False,
+            "email_on_failure": True,
+            "email": alert_email_recipients,
+        },
 ) as dag:
     # execute these in parallel
+    context = get_current_context()
+    override_with_tables = False
+
+    # if it's called by another DAG, ignore current tables list and use the one outputted
+    # by the dag
+    if config["parent_dag"]:
+        tables = json.loads("{{ti.xcom_pull(task_ids='push_value', dag_id='" + config[""] + "')}}")
+
     purge_collection_task = purge_collection(config["deduplicator_collection_name"], config)
     empty_gcs_bucket_task = empty_gcs_bucket(BUCKET, config)
 
-    for table_name in table_names:
-        (
-            empty_gcs_bucket_task
-            >> export_dw_serving_prod_table(table_name=table_name)
-            >> purge_collection_task
-        )
+    to_update_tables = get_override_or_default_update_tables()
+    to_purge_tables = get_override_or_default_purge_bt_tables()
+    to_purge_except_date = get_override_or_default_purge_bt_tables_except_datestr()
 
-    (
-        purge_collection_task
-        >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config)
-        >> create_replicaset_wcfg(
-            display_name="dw_fast_serve_bt_import",
-            endpoint="/kube-entity/replicaset/create/fast_serve_bt_import",
-            num_pods=PODS_NUMBER,
-            image_label=config["pods_image_version"],
+    empty_gcs_bucket_task \
+    >> purge_collection_task \
+    >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config) \
+    >> export_dw_table.partial(
+        config=config,
+        dataset="serving_prod",
+        # table_name= str,
+        data_format="CSV",
+        compression=None,
+    ).expand(
+        table_name=to_update_tables,
+        # bucket_uri=f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv"
+        bucket_uri=list(map(
+            lambda table_name: f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv",
+            to_update_tables)
         )
-        >> make_sleep_task(num_seconds=120)
-        # create the replicaset first, so we have a higher chance of its pods populating
-        >> populate_gcs_to_bt_queue()
-        >> resize_pool_wcfg("up", config["node_pool"], to_size=1)
-        >> make_sleep_task(num_seconds=300)
-        >> await_queue_exhaustion_wcfg(
-            subscription_id=config["queue_sub_id"],
-            poke_interval=5,
-            empty_for=3,
-            task_id="await_gcs_to_bt_queue_finish",
-        )
-        >> delete_replicaset_wcfg(
-            display_name="dw_fast_serve_bt_import",
-            endpoint="/kube-entity/replicaset/delete/fast_serve_bt_import",
-        )
-        >> resize_pool_wcfg("down", config["node_pool"], to_size=0)
-    )
+    ) \
+    >> create_replicaset_wcfg(
+        display_name="dw_fast_serve_bt_import",
+        endpoint="/kube-entity/replicaset/create/fast_serve_bt_import",
+        num_pods=PODS_NUMBER,
+        image_label=config["pods_image_version"],
+    ) \
+    >> populate_gcs_to_bt_queue() \
+    >> resize_pool_wcfg("up", config["node_pool"], to_size=1) \
+    >> make_sleep_task(num_seconds=300) \
+    >> await_queue_exhaustion_wcfg(
+        subscription_id=config["queue_sub_id"],
+        poke_interval=5,
+        empty_for=3,
+        task_id="await_gcs_to_bt_queue_finish",
+    ) \
+    >> delete_replicaset_wcfg(
+        display_name="dw_fast_serve_bt_import",
+        endpoint="/kube-entity/replicaset/delete/fast_serve_bt_import",
+    ) \
+    >> resize_pool_wcfg("down", config["node_pool"], to_size=0) \
+    >> purge_bt_rows_by_date.partial(
+        config=config,
+        date=to_purge_except_date
+    ).expand(tables=to_purge_tables)
