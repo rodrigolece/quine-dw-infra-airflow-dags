@@ -89,7 +89,7 @@ with airflow.DAG(
     # >> get_table_num_rows("_internal", "source_gql_issue_metadata")
     data_daily_quine_users_pr_dump_nrows = "{{ task_instance.xcom_pull(task_ids='cr_bq_numrows-temp.daily_quine_users_pr_dump_for_inference') }}"
 
-    skip_if_no_new_prs =  BranchPythonOperator(
+    skip_if_no_new_prs  =  BranchPythonOperator(
         task_id='continue_if_pr_table_not_empty',
         python_callable=continue_if_nrows_not_emtpy(data_daily_quine_users_pr_dump_nrows),
     )
@@ -125,16 +125,45 @@ with airflow.DAG(
         "_internal", "user_prs_normalized_average_vector")
 
     build_serving_prod_table = run_sql_update_wcfg(
-        "serving_prod", "github_issue_recommendations_for_users", day_of_execution_str="doestr_{{ds_nodash}}")
+        "serving_prod",
+        "github_issue_recommendations_for_users",
+        # !!CAREFUL WITH THIS ONE!! It also gets passed down below, to bt_fast_serve
+        day_of_execution_str="doestr_{{ds_nodash}}")
     dummy_op = DummyOperator(task_id="No_new_PRs_dummy_op")
 
     daily_quine_users_pr_dump \
     >> get_daily_quine_users_pr_dump_table_num_rows \
-    >> skip_if_no_new_prs>> run_pr_dumptruck \
+    >> skip_if_no_new_prs >> run_pr_dumptruck \
     >> load_pr_dumptruck_gcs_output_to_bq \
     >> load_pr_embeddings \
     >> build_user_prs_normalized_average_user_vector \
-    >> build_serving_prod_table
+    >> build_serving_prod_table \
+    >> trigger_dagrun.TriggerDagRunOperator(
+        task_id=config["dag_name_bt_fast_serve"],
+        trigger_dag_id=config["dag_name_bt_fast_serve"],
+        wait_for_completion=True,
+        poke_interval=60 * 2,
+        retries=1,
+        conf={
+            "override_tables": {
+                "update": {
+                    "tables": [
+                        "gh_issues_issues_cnt_for_user_by_repo",
+                        "gh_issues_sorted_by_score_for_user_by_repo",
+                        "gh_issues_count_for_user_by_repo_filtered"
+                    ]
+                },
+                "purge": {
+                    "except_date_str": "doestr_{{ds_nodash}}",
+                    "tables": [
+                        "gh_issues_issues_cnt_for_user_by_repo",
+                        "gh_issues_sorted_by_score_for_user_by_repo",
+                        "gh_issues_count_for_user_by_repo_filtered"
+                    ]
+                }
+            },
+        },
+    )
 
-    skip_if_no_new_prs\
+    skip_if_no_new_prs \
     >> dummy_op
