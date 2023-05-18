@@ -127,7 +127,8 @@ with airflow.DAG(
     build_serving_prod_table = run_sql_update_wcfg(
         "serving_prod",
         "github_issue_recommendations_for_users",
-        # !!CAREFUL WITH THIS ONE!! It also gets passed down below, to bt_fast_serve
+        # !!CAREFUL WITH THIS ONE!! It also gets passed down below, to bt_fast_serve. Make
+        # sure you're using the same format.
         day_of_execution_str="doestr_{{ds_nodash}}")
     dummy_op = DummyOperator(task_id="No_new_PRs_dummy_op")
 
@@ -154,7 +155,7 @@ with airflow.DAG(
                     ]
                 },
                 "purge": {
-                    "except_date_str": "doestr_{{ds_nodash}}",
+                    "except_date_str": "doestr_" + str("{{ds_nodash}}"),
                     "tables": [
                         "gh_issues_issues_cnt_for_user_by_repo",
                         "gh_issues_sorted_by_score_for_user_by_repo",

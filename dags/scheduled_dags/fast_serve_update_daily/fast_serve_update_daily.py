@@ -88,7 +88,7 @@ default_update_table_names = [
 ]
 
 default_purge_table_names = []
-default_purge_bt_tables_except_date = None
+default_purge_bt_tables_except_datestr = None
 
 bt_table_prefix = ""
 if config["current_env"] == "dev":
@@ -121,11 +121,11 @@ def get_override_or_default_purge_bt_tables():
 
 
 @task
-def get_override_or_default_purge_bt_tables_except_date():
+def get_override_or_default_purge_bt_tables_except_datestr():
     conf = get_current_context()["dag_run"].conf or {}
     obj = conf.get("override_tables", None)
     if obj is None:
-        return default_purge_bt_tables_except_date
+        return default_purge_bt_tables_except_datestr
     return obj["purge"]["except_date_str"]
 
 
@@ -170,7 +170,7 @@ with airflow.DAG(
 
     to_update_tables = get_override_or_default_update_tables()
     to_purge_tables = get_override_or_default_purge_bt_tables()
-    to_purge_except_date = get_override_or_default_purge_bt_tables_except_date()
+    to_purge_except_date = get_override_or_default_purge_bt_tables_except_datestr()
 
     empty_gcs_bucket_task \
     >> purge_collection_task \
