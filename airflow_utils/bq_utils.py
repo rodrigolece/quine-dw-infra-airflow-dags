@@ -253,7 +253,7 @@ def purge_bt_rows_by_date(
         task_id=task_id,
         doc_md=f"Delete old rows in the table {bt_table_name} from BT",
         http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
-        endpoint="/purge-rows-before-date",
+        endpoint="/bt/purge-rows-before-date",
         method="GET",
         data={
             "psk": CR_PSK,
