@@ -156,8 +156,6 @@ with airflow.DAG(
             "email": alert_email_recipients,
         },
 ) as dag:
-    # execute these in parallel
-    context = get_current_context()
     override_with_tables = False
 
     # if it's called by another DAG, ignore current tables list and use the one outputted
