@@ -23,8 +23,8 @@ OWNER = "ML team"
 RETRIES = 1
 RETRY_DELAY = datetime.timedelta(minutes=10)
 
-NODES_NUMBER = 1
-PODS_NUMBER = 6
+NODES_NUMBER = 2
+PODS_NUMBER = 13
 PODS_IMAGE_VERSION = config["pods_image_version"]
 
 
