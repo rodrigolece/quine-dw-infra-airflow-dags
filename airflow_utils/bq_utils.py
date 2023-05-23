@@ -1,4 +1,6 @@
-from typing import Dict, Optional
+from __future__ import annotations
+
+from typing import Dict, Optional, List
 
 from airflow.models import Variable
 from airflow.providers.http.operators.http import SimpleHttpOperator
@@ -147,7 +149,7 @@ def export_dw_table(
     dataset: str,
     table_name: str,
     data_format: str,
-    compression: str,
+    compression: str | None,
     bucket_uri: str,
     config: Dict,
     task_id_custom: Optional[str] = None,
@@ -235,15 +237,17 @@ def load_gcs_to_bq(
     )
 
 
-def purge_bt_rows_by_date(
+def purge_bt_rows_before_date(
     bt_table_name: str,
-    date: str,
+    date_str: str,
+    date_str_prefix: str,
+    previous_days_to_delete: int,
     config: Dict,
     task_id_custom: Optional[str] = None,
     trigger_rule: TriggerRule = TR_NONE_FAILED,
 ) -> SimpleHttpOperator:
     """
-    Delete all rows with indexes that end in '|#|date' in supplied BT table.
+    Delete all rows with indexes that start with '|#|date' in supplied BT table.
     """
     task_id = task_id_custom
     if not task_id_custom:
@@ -253,12 +257,48 @@ def purge_bt_rows_by_date(
         task_id=task_id,
         doc_md=f"Delete old rows in the table {bt_table_name} from BT",
         http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
-        endpoint="/bt/purge-rows-before-date",
+        endpoint="/bt/delete-rows-previous-to-date",
         method="GET",
         data={
             "psk": CR_PSK,
             "table": bt_table_name,
-            "date": date
+            "date_str": date_str,
+            "date_str_prefix": date_str_prefix,
+            "previous_days_to_delete": previous_days_to_delete
+        },
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
+        },
+        trigger_rule=trigger_rule,
+    )
+
+
+def add_row_to_bt_table(
+    bt_table_name: str,
+    row_key: str,
+    family_col_value_tuples: List[(str, str, Optional[str])],
+    config: Dict,
+    task_id_custom: Optional[str] = None,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
+) -> SimpleHttpOperator:
+    """
+    Adds a row in a given BT table
+    """
+    task_id = task_id_custom
+    if not task_id_custom:
+        task_id = f"add_bt_row_{bt_table_name}"
+
+    return SimpleHttpOperator(
+        task_id=task_id,
+        doc_md=f"Add a row in the table {bt_table_name} from BT",
+        http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
+        endpoint="/bt/add_row",
+        method="GET",
+        data={
+            "psk": CR_PSK,
+            "table": bt_table_name,
+            "row_key": row_key,
+            "family_col_value_tuples": family_col_value_tuples
         },
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"

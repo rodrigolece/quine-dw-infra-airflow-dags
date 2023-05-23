@@ -1,11 +1,7 @@
 import datetime
-import logging
-import os
 from functools import partial
 
 import airflow
-from airflow.decorators import task
-from airflow.models import Variable
 from airflow.operators import trigger_dagrun
 from airflow.operators.dummy import DummyOperator
 from airflow.operators.python import BranchPythonOperator, PythonOperator
@@ -14,10 +10,11 @@ from airflow_utils.bq_utils import (
     load_gcs_to_bq,
     run_sql_delete_internal,
     run_sql_insert,
-    run_sql_update, get_table_num_rows,
+    run_sql_update,
+    get_table_num_rows
 )
 from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.misc import make_sleep_task
+from airflow_utils.misc import BT_UPDATE_TABLE_DATE_STR_PREFIX
 from airflow_utils.skip_utils import skip_if_specified
 
 
@@ -33,7 +30,6 @@ SKIPPED_AS_SUCCESS = False  # Not used
 
 NODES_NUMBER = 1
 PODS_NUMBER = 3
-
 
 # Pass endpoint ID and bearer token to bq_utils functions for ease of use
 # dw-bigquery-ops
@@ -129,7 +125,7 @@ with airflow.DAG(
         "github_issue_recommendations_for_users",
         # !!CAREFUL WITH THIS ONE!! It also gets passed down below, to bt_fast_serve. Make
         # sure you're using the same format.
-        day_of_execution_str="doestr_{{ds_nodash}}")
+        day_of_execution_str=BT_UPDATE_TABLE_DATE_STR_PREFIX+"{{ds_nodash}}")
     dummy_op = DummyOperator(task_id="No_new_PRs_dummy_op")
 
     daily_quine_users_pr_dump \
@@ -149,22 +145,48 @@ with airflow.DAG(
             "override_tables": {
                 "update": {
                     "tables": [
-                        "gh_issues_issues_cnt_for_user_by_repo",
                         "gh_issues_sorted_by_score_for_user_by_repo",
-                        "gh_issues_count_for_user_by_repo_filtered"
+                        "gh_issues_count_for_user_by_repo_filtered",
+                        "gh_issues_issues_cnt_for_user_by_repo"
                     ]
                 },
                 "purge": {
-                    "except_date_str": "doestr_" + str("{{ds_nodash}}"),
+                    "previous_to_date_str": str("{{ds_nodash}}"),
                     "tables": [
-                        "gh_issues_issues_cnt_for_user_by_repo",
                         "gh_issues_sorted_by_score_for_user_by_repo",
-                        "gh_issues_count_for_user_by_repo_filtered"
+                        "gh_issues_count_for_user_by_repo_filtered",
+                        "gh_issues_issues_cnt_for_user_by_repo"
                     ]
                 }
             },
         },
-    )
+    )# \
+    # >> add_row_to_bt_table(
+    #     config=config,
+    #     bt_table_name="_internal_tables_update_date_str",
+    #     row_key="gh_issues_sorted_by_score_for_user_by_repo",
+    #     family_col_value_tuples=[
+    #         ["cf1", "table_name", "gh_issues_sorted_by_score_for_user_by_repo"],
+    #         ["cf1", "str", "doestr_{{ds_nodash}}"],
+    #     ]
+    # ) \
+    # >> add_row_to_bt_table(
+    #     config=config,
+    #     bt_table_name="_internal_tables_update_date_str",
+    #     row_key="gh_issues_count_for_user_by_repo_filtered",
+    #     family_col_value_tuples=[
+    #         ["cf1", "table_name", "gh_issues_count_for_user_by_repo_filtered"],
+    #         ["cf1", "str", "doestr_{{ds_nodash}}"],
+    #     ]
+    # ) \
+    # >> add_row_to_bt_table(
+    #     config=config,
+    #     bt_table_name="_internal_tables_update_date_str",
+    #     row_key="gh_issues_issues_cnt_for_user_by_repo",
+    #     family_col_value_tuples=[
+    #         ["cf1", "table_name", "gh_issues_issues_cnt_for_user_by_repo"],
+    #         ["cf1", "str", "doestr_{{ds_nodash}}"],
+    #     ]
+    # )
 
-    skip_if_no_new_prs \
-    >> dummy_op
+    skip_if_no_new_prs >> dummy_op
