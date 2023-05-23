@@ -7,7 +7,7 @@ import airflow
 from airflow.operators.python import get_current_context, BranchPythonOperator, PythonOperator
 from airflow.decorators import task
 
-from airflow_utils.bq_utils import export_dw_table, purge_bt_rows_by_date
+from airflow_utils.bq_utils import export_dw_table, purge_bt_rows_before_date, add_row_to_bt_table
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import (
     await_queue_exhaustion,
@@ -19,7 +19,7 @@ from airflow_utils.gcp_admin_utils import (
     purge_queue_for_job,
     resize_pool,
 )
-from airflow_utils.misc import CR_PSK, make_sleep_task
+from airflow_utils.misc import CR_PSK, make_sleep_task, BT_UPDATE_TABLE_DATE_STR_PREFIX
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
@@ -33,8 +33,6 @@ PODS_NUMBER = 1
 
 create_replicaset_wcfg = partial(create_replicaset, config=config)
 delete_replicaset_wcfg = partial(delete_replicaset, config=config)
-
-purge_bt_rows_by_date_wcfg = partial(purge_bt_rows_by_date, config=config)
 
 # dw-infra-gcp-admin
 await_queue_exhaustion_wcfg = partial(await_queue_exhaustion, config=config)
@@ -88,18 +86,12 @@ default_update_table_names = [
 ]
 
 default_purge_table_names = []
-default_purge_bt_tables_except_datestr = None
+default_purge_bt_tables_previous_to_date_str = None
 
 bt_table_prefix = ""
 if config["current_env"] == "dev":
     # we're not using env_dev, because some table names are too long and it's a pain to change them
     bt_table_prefix = "dev_"
-
-# default_empty_override_conf_obj = {
-#     "override_tables": {
-#         "update": {"tables": []},
-#         "purge": {"except_date_str": None, "tables": []}},
-# }
 
 
 @task
@@ -121,12 +113,12 @@ def get_override_or_default_purge_bt_tables():
 
 
 @task
-def get_override_or_default_purge_bt_tables_except_datestr():
+def get_override_or_default_purge_bt_tables_previous_to_date_str():
     conf = get_current_context()["dag_run"].conf or {}
     obj = conf.get("override_tables", None)
     if obj is None:
-        return default_purge_bt_tables_except_datestr
-    return obj["purge"]["except_date_str"]
+        return default_purge_bt_tables_previous_to_date_str
+    return obj["purge"]["previous_to_date_str"]
 
 
 def use_override_tables_if_present_else_default(override_tables: List[str]):
@@ -136,6 +128,31 @@ def use_override_tables_if_present_else_default(override_tables: List[str]):
         return "overridden_tables_dummy_op"
 
     return inner_fn
+
+
+@task
+def export_dw_table_wrapper(to_update_table: str):
+    export_dw_table(
+        config=config,
+        dataset="serving_prod",
+        data_format="CSV",
+        compression=None,
+        table_name=to_update_table,
+        bucket_uri=f"{BUCKET}/{bt_table_prefix}{to_update_table}_*.csv"
+    ).execute()
+
+
+@task
+def add_update_date_to_bt_table(table_name: str):
+    add_row_to_bt_table(
+        config=config,
+        bt_table_name="_internal_tables_update_date_str",
+        row_key=table_name,
+        family_col_value_tuples=[
+            ["cf1", "table_name", table_name],
+            ["cf1", "str", f"{BT_UPDATE_TABLE_DATE_STR_PREFIX}{to_purge_except_date}"],
+        ]
+    ).execute()
 
 
 with airflow.DAG(
@@ -168,24 +185,13 @@ with airflow.DAG(
 
     to_update_tables = get_override_or_default_update_tables()
     to_purge_tables = get_override_or_default_purge_bt_tables()
-    to_purge_except_date = get_override_or_default_purge_bt_tables_except_datestr()
+    to_purge_except_date = get_override_or_default_purge_bt_tables_previous_to_date_str()
 
     empty_gcs_bucket_task \
     >> purge_collection_task \
     >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config) \
-    >> export_dw_table.partial(
-        config=config,
-        dataset="serving_prod",
-        # table_name= str,
-        data_format="CSV",
-        compression=None,
-    ).expand(
-        table_name=to_update_tables,
-        # bucket_uri=f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv"
-        bucket_uri=list(map(
-            lambda table_name: f"{BUCKET}/{bt_table_prefix}{table_name}_*.csv",
-            to_update_tables)
-        )
+    >> export_dw_table_wrapper.expand(
+        to_update_table=to_update_tables,
     ) \
     >> create_replicaset_wcfg(
         display_name="dw_fast_serve_bt_import",
@@ -207,7 +213,10 @@ with airflow.DAG(
         endpoint="/kube-entity/replicaset/delete/fast_serve_bt_import",
     ) \
     >> resize_pool_wcfg("down", config["node_pool"], to_size=0) \
-    >> purge_bt_rows_by_date.partial(
+    >> add_update_date_to_bt_table.expand(table_name=to_update_tables) \
+    >> purge_bt_rows_before_date.partial(
         config=config,
-        date=to_purge_except_date
+        date_str=to_purge_except_date,
+        date_str_prefix="doestr_",
+        previous_days_to_delete=20,
     ).expand(tables=to_purge_tables)
