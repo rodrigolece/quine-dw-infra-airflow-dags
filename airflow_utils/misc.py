@@ -1,3 +1,4 @@
+import time
 from typing import Dict, Optional
 
 from airflow.operators.bash import BashOperator
@@ -10,6 +11,9 @@ TR_NONE_FAILED = TriggerRule.NONE_FAILED
 CR_PSK = "2d1haXDq5mtlkPk8FTHS8SpMbmTTLsAS3z4dTGc8sAYHiIQqx6ibaO98KUH6pbaq"
 
 _IX_SLEEP_TASKS = 0
+
+MAX_INT = 92233720368547758
+BT_UPDATE_TABLE_DATE_STR_PREFIX = "doestr_"
 
 
 def make_sleep_task(
@@ -115,3 +119,7 @@ def run_sub_dag(
         retries=retries,
         trigger_rule=trigger_rule,
     )
+
+
+def get_inversed_now_timestamp() -> int:
+    return MAX_INT - int(time.time())
