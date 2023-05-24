@@ -131,7 +131,7 @@ def use_override_tables_if_present_else_default(override_tables: List[str]):
 
 
 @task
-def export_dw_table_wrapper(to_update_table: str, context):
+def export_dw_table_wrapper(to_update_table: str, **context):
     export_dw_table(
         config=config,
         dataset="serving_prod",
@@ -139,7 +139,7 @@ def export_dw_table_wrapper(to_update_table: str, context):
         compression=None,
         table_name=to_update_table,
         bucket_uri=f"{BUCKET}/{bt_table_prefix}{to_update_table}_*.csv"
-    ).execute()
+    ).execute(context)
 
 
 @task
