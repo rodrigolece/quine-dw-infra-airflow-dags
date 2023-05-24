@@ -143,14 +143,25 @@ def export_dw_table_wrapper(to_update_table: str):
 
 
 @task
-def add_update_date_to_bt_table(table_name: str):
+def purge_bt_rows_before_date_wrapper(table_update_date: str, table: str):
+    purge_bt_rows_before_date(
+        config=config,
+        date_str=table_update_date,
+        date_str_prefix="doestr_",
+        previous_days_to_delete=20,
+        bt_table_name=table
+    ).execute()
+
+
+@task
+def add_update_date_to_bt_table(table_update_date: str, table_name: str):
     add_row_to_bt_table(
         config=config,
         bt_table_name="_internal_tables_update_date_str",
         row_key=table_name,
         family_col_value_tuples=[
             ["cf1", "table_name", table_name],
-            ["cf1", "str", f"{BT_UPDATE_TABLE_DATE_STR_PREFIX}{to_purge_except_date}"],
+            ["cf1", "str", f"{BT_UPDATE_TABLE_DATE_STR_PREFIX}{table_update_date}"],
         ]
     ).execute()
 
@@ -213,10 +224,9 @@ with airflow.DAG(
         endpoint="/kube-entity/replicaset/delete/fast_serve_bt_import",
     ) \
     >> resize_pool_wcfg("down", config["node_pool"], to_size=0) \
-    >> add_update_date_to_bt_table.expand(table_name=to_update_tables) \
-    >> purge_bt_rows_before_date.partial(
-        config=config,
-        date_str=to_purge_except_date,
-        date_str_prefix="doestr_",
-        previous_days_to_delete=20,
-    ).expand(tables=to_purge_tables)
+    >> add_update_date_to_bt_table\
+        .partial(table_update_date=to_purge_except_date)\
+        .expand(table_name=to_update_tables) \
+    >> purge_bt_rows_before_date_wrapper\
+        .partial(table_update_date=to_purge_except_date,)\
+        .expand(tables=to_purge_tables)
