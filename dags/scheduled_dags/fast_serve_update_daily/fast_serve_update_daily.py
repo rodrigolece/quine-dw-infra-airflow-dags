@@ -131,7 +131,7 @@ def use_override_tables_if_present_else_default(override_tables: List[str]):
 
 
 @task
-def export_dw_table_wrapper(to_update_table: str):
+def export_dw_table_wrapper(to_update_table: str, context):
     export_dw_table(
         config=config,
         dataset="serving_prod",
@@ -143,7 +143,7 @@ def export_dw_table_wrapper(to_update_table: str):
 
 
 @task
-def purge_bt_rows_before_date_wrapper(table_update_date: str, table: str):
+def purge_bt_rows_before_date_wrapper(table_update_date: str, table: str, **context):
     purge_bt_rows_before_date(
         config=config,
         date_str=table_update_date,
@@ -154,7 +154,7 @@ def purge_bt_rows_before_date_wrapper(table_update_date: str, table: str):
 
 
 @task
-def add_update_date_to_bt_table(table_update_date: str, table_name: str):
+def add_update_date_to_bt_table(table_update_date: str, table_name: str, **context):
     add_row_to_bt_table(
         config=config,
         bt_table_name="_internal_tables_update_date_str",
