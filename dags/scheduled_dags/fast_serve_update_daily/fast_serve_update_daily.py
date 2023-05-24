@@ -228,5 +228,5 @@ with airflow.DAG(
         .partial(table_update_date=to_purge_except_date) \
         .expand(table_name=to_update_tables) \
     >> purge_bt_rows_before_date_wrapper \
-        .partial(table_update_date=to_purge_except_date, ) \
+        .partial(table_update_date=to_purge_except_date) \
         .expand(table=to_purge_tables)
