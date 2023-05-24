@@ -95,6 +95,7 @@ with airflow.DAG(
     internal_config = {"dataset": "_internal", "config": config}
     detail_config = {"dataset": "detail", "config": config}
     current_config = {"dataset": "current", "config": config}
+    analytics_config = {"dataset": "serving_analytics", "config": config}
 
     task_groups = {}
     with TaskGroup(group_id="recles") as taskg:
@@ -169,9 +170,21 @@ with airflow.DAG(
             >> run_sql_update(query_name="monitoring_github_issue_nodes", **current_config)
             >> run_sql_update(query_name="monitoring_github_issues", **current_config)
             >> run_sql_update(query_name="monitoring_github_prs", **current_config)
+            >> run_sql_update(
+                query_name="github_trending_star_growth_percentiles", **internal_config
+            )
+            >> run_sql_insert(query_name="github_commits_first", **internal_config)
             >> run_sub_dag(config["dag_name_serving_prod_weekly_update"], poke_interval=60 * 2)
         )
         # expect user scoring to go here
+        task_groups[taskg.group_id] = taskg
+
+    with TaskGroup(group_id="serving_analytics") as taskg:
+        (
+            run_sql_update(query_name="_time_series_weekly", **analytics_config)
+            >> run_sql_update(query_name="github_time_series_metrics", **analytics_config)
+            >> run_sql_update(query_name="github_repo_metrics_mom", **analytics_config)
+        )
         task_groups[taskg.group_id] = taskg
 
     # TASK SCHEDULE GRAPH
@@ -188,10 +201,12 @@ with airflow.DAG(
     # and insert -> `detail`
     (run_dag_gql_repo, run_dag_gql_user) >> task_groups["commits_post_proc"]
 
-    # When both commits are fully processed/inserted and topics complete, finalise BQ table updates
-    (task_groups["commits_post_proc"], run_dag_topics, run_dag_i12_lang_id) >> task_groups[
-        "bq_final"
-    ]
+    # When both commits are fully processed/inserted and topics complete, finalise BQ table updates + serving_analytics
+    (
+        (task_groups["commits_post_proc"], run_dag_topics, run_dag_i12_lang_id)
+        >> task_groups["bq_final"]
+        >> task_groups["serving_analytics"]
+    )
 
     # Finally, trigger DevRank's master DAG asynchronously
     task_groups["bq_final"] >> run_dag_devrank_dw_update
