@@ -4,7 +4,7 @@ from functools import partial
 from typing import List
 
 import airflow
-from airflow.operators.python import get_current_context, BranchPythonOperator, PythonOperator
+from airflow.operators.python import get_current_context
 from airflow.decorators import task
 
 from airflow_utils.bq_utils import export_dw_table, purge_bt_rows_before_date, add_row_to_bt_table
@@ -150,7 +150,7 @@ def purge_bt_rows_before_date_wrapper(table_update_date: str, table: str, **cont
         date_str_prefix="doestr_",
         previous_days_to_delete=20,
         bt_table_name=table
-    ).execute()
+    ).execute(context)
 
 
 @task
@@ -163,7 +163,7 @@ def add_update_date_to_bt_table(table_update_date: str, table_name: str, **conte
             ["cf1", "table_name", table_name],
             ["cf1", "str", f"{BT_UPDATE_TABLE_DATE_STR_PREFIX}{table_update_date}"],
         ]
-    ).execute()
+    ).execute(context)
 
 
 with airflow.DAG(
@@ -224,9 +224,9 @@ with airflow.DAG(
         endpoint="/kube-entity/replicaset/delete/fast_serve_bt_import",
     ) \
     >> resize_pool_wcfg("down", config["node_pool"], to_size=0) \
-    >> add_update_date_to_bt_table\
-        .partial(table_update_date=to_purge_except_date)\
+    >> add_update_date_to_bt_table \
+        .partial(table_update_date=to_purge_except_date) \
         .expand(table_name=to_update_tables) \
-    >> purge_bt_rows_before_date_wrapper\
-        .partial(table_update_date=to_purge_except_date,)\
+    >> purge_bt_rows_before_date_wrapper \
+        .partial(table_update_date=to_purge_except_date, ) \
         .expand(table=to_purge_tables)
