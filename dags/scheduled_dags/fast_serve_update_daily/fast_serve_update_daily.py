@@ -177,7 +177,7 @@ with airflow.DAG(
 
     # if it's called by another DAG, ignore current tables list and use the one outputted
     # by the dag
-    if config["parent_dag"]:
+    if config.get("parent_dag") is not None:
         tables = json.loads("{{ti.xcom_pull(task_ids='push_value', dag_id='" + config[""] + "')}}")
 
     purge_collection_task = purge_collection(config["deduplicator_collection_name"], config)
