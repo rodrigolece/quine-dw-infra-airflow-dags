@@ -86,7 +86,6 @@ default_update_table_names = [
 ]
 
 default_purge_table_names = []
-default_purge_bt_tables_previous_to_date_str = None
 
 bt_table_prefix = ""
 if config["current_env"] == "dev":
@@ -123,7 +122,7 @@ def get_override_or_default_purge_bt_tables_previous_to_date_str():
     conf = get_current_context()["dag_run"].conf or {}
     obj = conf.get("override_tables", None)
     if obj is None:
-        return default_purge_bt_tables_previous_to_date_str
+        return "{{ds_nodash}}"
     return obj["purge"]["previous_to_date_str"]
 
 
