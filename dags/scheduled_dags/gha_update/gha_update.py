@@ -107,6 +107,9 @@ with airflow.DAG(
             >> run_sql_update(
                 query_name="github_issue_pr_comment_aggregates", **make_kwargs("_internal")
             )
+            >> run_sql_update(
+                query_name="github_repository_trending_repos", **make_kwargs("_internal")
+            )
         )
         task_groups[taskg.group_id] = taskg
 
@@ -120,6 +123,7 @@ with airflow.DAG(
             >> run_sql_update(query_name="github_repos", **kwargs)
             >> run_sql_update(query_name="github_prs", **kwargs)
             >> run_sql_update(query_name="github_issues", **kwargs)
+            >> run_sql_update(query_name="github_repo_dependencies", **kwargs)
             >> run_sql_update(query_name="monitoring_github_repos", **kwargs)
             # >> run_sql_update(query_name="monitoring_github_commits", **kwargs)
             # expensive, and can be done on-demand before a RECLES run
@@ -171,4 +175,5 @@ with airflow.DAG(
         >> run_sub_dag(config["dag_name_i12_lang_id"])
         >> task_groups["serving_prod_dataset"]
         >> task_groups["misc_dataset"]
+        >> run_sub_dag(config["dag_name_serving_analytics"], sync=False)
     )
