@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Dict, Optional, List
 
 from airflow.models import Variable
@@ -298,7 +299,9 @@ def add_row_to_bt_table(
             "psk": CR_PSK,
             "table": bt_table_name,
             "row_key": row_key,
-            "family_col_value_tuples": family_col_value_tuples
+            "family_col_value_tuples": json.dumps({
+                "tuples": family_col_value_tuples
+            })
         },
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"

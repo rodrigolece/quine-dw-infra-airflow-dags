@@ -28,7 +28,7 @@ envs:
     pods_image_version: "latest"
   prod:
     dag_is_paused_upon_creation: True
-    dag_catchup: True
+    dag_catchup: False
     dag_schedule_interval: "0 7 * * 1,2,3,4,5,6,7"
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
