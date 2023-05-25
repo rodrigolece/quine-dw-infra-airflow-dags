@@ -99,7 +99,10 @@ def get_override_or_default_update_tables():
     conf = get_current_context()["dag_run"].conf or {}
     obj = conf.get("override_tables", None)
     if obj is None:
+        print(f"get_override_or_default_update_tables default_update_table_names: {default_update_table_names}")
         return default_update_table_names
+    print(
+        f'get_override_or_default_update_tables obj["update"]["tables"]: {obj["update"]["tables"]}')
     return obj["update"]["tables"]
 
 
@@ -108,7 +111,10 @@ def get_override_or_default_purge_bt_tables():
     conf = get_current_context()["dag_run"].conf or {}
     obj = conf.get("override_tables", None)
     if obj is None:
+        print(f'get_override_or_default_purge_bt_tables default_purge_table_names: {default_purge_table_names}')
         return default_purge_table_names
+    print(
+        f'get_override_or_default_purge_bt_tables obj["purge"]["tables"]: {obj["purge"]["tables"]}')
     return obj["purge"]["tables"]
 
 
@@ -132,6 +138,9 @@ def use_override_tables_if_present_else_default(override_tables: List[str]):
 
 @task
 def export_dw_table_wrapper(to_update_table: str, **context):
+    print(
+        f"export_dw_table_wrapper to_update_table: {to_update_table}"
+    )
     export_dw_table(
         config=config,
         dataset="serving_prod",
@@ -144,6 +153,9 @@ def export_dw_table_wrapper(to_update_table: str, **context):
 
 @task
 def purge_bt_rows_before_date_wrapper(table_update_date: str, table: str, **context):
+    print(
+        f"purge_bt_rows_before_date_wrapper update_date: {table_update_date}, table: name: {table}"
+    )
     purge_bt_rows_before_date(
         config=config,
         date_str=table_update_date,
@@ -155,6 +167,9 @@ def purge_bt_rows_before_date_wrapper(table_update_date: str, table: str, **cont
 
 @task
 def add_update_date_to_bt_table(table_update_date: str, table_name: str, **context):
+    print(
+        f"add_update_date_to_bt_table update_date: {table_update_date}, table: name: {table_name}"
+    )
     add_row_to_bt_table(
         config=config,
         bt_table_name="_internal_tables_update_date_str",
@@ -225,8 +240,12 @@ with airflow.DAG(
     ) \
     >> resize_pool_wcfg("down", config["node_pool"], to_size=0) \
     >> add_update_date_to_bt_table \
-        .partial(table_update_date=to_purge_except_date) \
-        .expand(table_name=to_update_tables) \
+        .partial(
+        table_update_date=to_purge_except_date,
+        max_active_tis_per_dag=1
+    ).expand(table_name=to_update_tables) \
     >> purge_bt_rows_before_date_wrapper \
-        .partial(table_update_date=to_purge_except_date) \
-        .expand(table=to_purge_tables)
+        .partial(
+        table_update_date=to_purge_except_date,
+        max_active_tis_per_dag=1
+    ).expand(table=to_purge_tables)
