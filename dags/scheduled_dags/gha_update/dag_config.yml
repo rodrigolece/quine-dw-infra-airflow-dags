@@ -20,6 +20,7 @@ envs:
     variable_is_daily: "env_dev_gha_is_daily"
     dag_name_i12_lang_id: "env_dev_subtask_i12_lang_id"
     dag_name_serving_analytics: "env_dev_serving_analytics"
+    dag_name_user_issue_recommendations: "env_dev_user_issue_recommendations_daily"
     alert_emails_csv: alex@quine.sh
   prod:
     dag_is_paused_upon_creation: True
@@ -33,4 +34,5 @@ envs:
     variable_is_daily: "env_prod_gha_is_daily"
     dag_name_i12_lang_id: "env_prod_subtask_i12_lang_id"
     dag_name_serving_analytics: "env_prod_serving_analytics"
+    dag_name_user_issue_recommendations: "env_prod_user_issue_recommendations_daily"
     alert_emails_csv: alex@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
