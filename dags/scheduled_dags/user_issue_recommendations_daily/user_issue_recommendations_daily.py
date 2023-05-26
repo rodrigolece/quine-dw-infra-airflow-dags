@@ -125,7 +125,7 @@ with airflow.DAG(
         "github_issue_recommendations_for_users",
         # !!CAREFUL WITH THIS ONE!! It also gets passed down below, to bt_fast_serve. Make
         # sure you're using the same format.
-        day_of_execution_str=BT_UPDATE_TABLE_DATE_STR_PREFIX+"{{ds_nodash}}")
+        day_of_execution_str=BT_UPDATE_TABLE_DATE_STR_PREFIX+"{{ts_nodash}}")
     dummy_op = DummyOperator(task_id="No_new_PRs_dummy_op")
 
     daily_quine_users_pr_dump \
@@ -151,7 +151,7 @@ with airflow.DAG(
                     ]
                 },
                 "purge": {
-                    "previous_to_date_str": str("{{ds_nodash}}"),
+                    "previous_to_date_str": str("{{ts_nodash}}"),
                     "tables": [
                         "gh_issues_sorted_by_score_for_user_by_repo",
                         "gh_issues_count_for_user_by_repo_filtered",
@@ -167,7 +167,7 @@ with airflow.DAG(
     #     row_key="gh_issues_sorted_by_score_for_user_by_repo",
     #     family_col_value_tuples=[
     #         ["cf1", "table_name", "gh_issues_sorted_by_score_for_user_by_repo"],
-    #         ["cf1", "str", "doestr_{{ds_nodash}}"],
+    #         ["cf1", "str", "doestr_{{ts_nodash}}"],
     #     ]
     # ) \
     # >> add_row_to_bt_table(
@@ -176,7 +176,7 @@ with airflow.DAG(
     #     row_key="gh_issues_count_for_user_by_repo_filtered",
     #     family_col_value_tuples=[
     #         ["cf1", "table_name", "gh_issues_count_for_user_by_repo_filtered"],
-    #         ["cf1", "str", "doestr_{{ds_nodash}}"],
+    #         ["cf1", "str", "doestr_{{ts_nodash}}"],
     #     ]
     # ) \
     # >> add_row_to_bt_table(
@@ -185,7 +185,7 @@ with airflow.DAG(
     #     row_key="gh_issues_issues_cnt_for_user_by_repo",
     #     family_col_value_tuples=[
     #         ["cf1", "table_name", "gh_issues_issues_cnt_for_user_by_repo"],
-    #         ["cf1", "str", "doestr_{{ds_nodash}}"],
+    #         ["cf1", "str", "doestr_{{ts_nodash}}"],
     #     ]
     # )
 

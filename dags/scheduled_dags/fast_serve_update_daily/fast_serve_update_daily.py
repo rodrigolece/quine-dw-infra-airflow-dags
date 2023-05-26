@@ -122,9 +122,9 @@ def get_override_or_default_purge_bt_tables_previous_to_date_str(**context):
     conf = get_current_context()["dag_run"].conf or {}
     obj = conf.get("override_tables", None)
     if obj is None:
-        ds_nodash_value = [context["task"].render_template("{{ ds_nodash }}", context)]
-        print(f"get_override_or_default_purge_bt_tables_previous_to_date_str nodash: {ds_nodash_value}")
-        return ds_nodash_value
+        ts_nodash_value = [context["task"].render_template("{{ ts_nodash }}", context)]
+        print(f"get_override_or_default_purge_bt_tables_previous_to_date_str nodash: {ts_nodash_value}")
+        return ts_nodash_value
     print(f'get_override_or_default_purge_bt_tables_previous_to_date_str obj["purge"]["previous_to_date_str"]: {obj["purge"]["previous_to_date_str"]}')
     return obj["purge"]["previous_to_date_str"]
 
