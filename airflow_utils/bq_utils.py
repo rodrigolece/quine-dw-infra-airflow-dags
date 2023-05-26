@@ -239,11 +239,11 @@ def load_gcs_to_bq(
 
 
 def purge_bt_rows_before_date(
-    bt_table_name: str,
+    config: Dict,
     date_str: str,
     date_str_prefix: str,
     previous_days_to_delete: int,
-    config: Dict,
+    table_names_dict: dict,
     task_id_custom: Optional[str] = None,
     trigger_rule: TriggerRule = TR_NONE_FAILED,
 ) -> SimpleHttpOperator:
@@ -252,17 +252,17 @@ def purge_bt_rows_before_date(
     """
     task_id = task_id_custom
     if not task_id_custom:
-        task_id = f"purge_bt_rows_{bt_table_name}"
+        task_id = f"purge_bt_rows_{'_'.join(table_names_dict['table_names'])}"
 
     return SimpleHttpOperator(
         task_id=task_id,
-        doc_md=f"Delete old rows in the table {bt_table_name} from BT",
+        doc_md=f"Delete old rows in the {', '.join(table_names_dict['table_names'])} tables from BT",
         http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
         endpoint="/bt/delete-rows-previous-to-date",
         method="GET",
         data={
             "psk": CR_PSK,
-            "table": bt_table_name,
+            "tables_str": json.dumps(table_names_dict),
             "date_str": date_str,
             "date_str_prefix": date_str_prefix,
             "previous_days_to_delete": previous_days_to_delete
@@ -274,11 +274,10 @@ def purge_bt_rows_before_date(
     )
 
 
-def add_row_to_bt_table(
+def add_rows_to_bt_tables(
     bt_table_name: str,
-    row_key: str,
-    family_col_value_tuples: List[(str, str, Optional[str])],
     config: Dict,
+    payload: dict,
     task_id_custom: Optional[str] = None,
     trigger_rule: TriggerRule = TR_NONE_FAILED,
 ) -> SimpleHttpOperator:
@@ -293,15 +292,11 @@ def add_row_to_bt_table(
         task_id=task_id,
         doc_md=f"Add a row in the table {bt_table_name} from BT",
         http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
-        endpoint="/bt/add_row",
+        endpoint="/bt/add_rows_to_tables",
         method="GET",
         data={
             "psk": CR_PSK,
-            "table": bt_table_name,
-            "row_key": row_key,
-            "family_col_value_tuples": json.dumps({
-                "tuples": family_col_value_tuples
-            })
+            "payload_str": json.dumps(payload)
         },
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
