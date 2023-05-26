@@ -175,5 +175,8 @@ with airflow.DAG(
         >> run_sub_dag(config["dag_name_i12_lang_id"])
         >> task_groups["serving_prod_dataset"]
         >> task_groups["misc_dataset"]
-        >> run_sub_dag(config["dag_name_serving_analytics"], sync=False)
+        >> [
+            run_sub_dag(config["dag_name_serving_analytics"], sync=False),
+            run_sub_dag(config["dag_name_user_issue_recommendations"], sync=False)
+        ]
     )
