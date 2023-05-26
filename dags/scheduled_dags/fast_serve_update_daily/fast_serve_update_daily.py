@@ -7,7 +7,7 @@ import airflow
 from airflow.operators.python import get_current_context
 from airflow.decorators import task
 
-from airflow_utils.bq_utils import export_dw_table, purge_bt_rows_before_date, add_row_to_bt_table
+from airflow_utils.bq_utils import export_dw_table, purge_bt_rows_before_date, add_rows_to_bt_tables
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import (
     await_queue_exhaustion,
@@ -129,15 +129,6 @@ def get_override_or_default_purge_bt_tables_previous_to_date_str(**context):
     return obj["purge"]["previous_to_date_str"]
 
 
-def use_override_tables_if_present_else_default(override_tables: List[str]):
-    def inner_fn(**context):
-        if len(override_tables) > 0:
-            return "base_tables_dummy_op"
-        return "overridden_tables_dummy_op"
-
-    return inner_fn
-
-
 @task
 def export_dw_table_wrapper(to_update_table: str, **context):
     print(
@@ -154,32 +145,44 @@ def export_dw_table_wrapper(to_update_table: str, **context):
 
 
 @task
-def purge_bt_rows_before_date_wrapper(table_update_date: str, table: str, **context):
+def purge_bt_rows_before_date_wrapper(table_update_date: str, table_names: List[str], **context):
     print(
-        f"purge_bt_rows_before_date_wrapper update_date: {table_update_date}, table: name: {table}"
+        f"purge_bt_rows_before_date_wrapper update_date: "
+        f"{table_update_date}, table names: {table_names}"
     )
+    table_names_dict = {
+        "table_names": table_names
+    }
     purge_bt_rows_before_date(
         config=config,
         date_str=table_update_date,
         date_str_prefix="doestr_",
         previous_days_to_delete=20,
-        bt_table_name=table
+        table_names_dict=table_names_dict
     ).execute(context)
 
 
 @task
-def add_update_date_to_bt_table(table_update_date: str, table_name: str, **context):
+def add_update_date_to_bt_table(table_update_date: str, table_names: List[str], **context):
     print(
-        f"add_update_date_to_bt_table update_date: {table_update_date}, table: name: {table_name}"
+        f"add_update_date_to_bt_table update_date: "
+        f"{table_update_date}, table names: {table_names}"
     )
-    add_row_to_bt_table(
+
+    payload = { "values": [] }
+    for table_name in table_names:
+        payload["values"].append({
+            "table": table_name,
+            "key": table_name,
+            "family_col_value_tuples": [
+                ["cf1", "table_name", table_name],
+                ["cf1", "str", f"{BT_UPDATE_TABLE_DATE_STR_PREFIX}{table_update_date}"]
+            ]
+        })
+    add_rows_to_bt_tables(
         config=config,
         bt_table_name="_internal_tables_update_date_str",
-        row_key=table_name,
-        family_col_value_tuples=[
-            ["cf1", "table_name", table_name],
-            ["cf1", "str", f"{BT_UPDATE_TABLE_DATE_STR_PREFIX}{table_update_date}"],
-        ]
+        payload=payload
     ).execute(context)
 
 
@@ -241,13 +244,11 @@ with airflow.DAG(
         endpoint="/kube-entity/replicaset/delete/fast_serve_bt_import",
     ) \
     >> resize_pool_wcfg("down", config["node_pool"], to_size=0) \
-    >> add_update_date_to_bt_table \
-        .partial(
+    >> add_update_date_to_bt_table(
         table_update_date=to_purge_except_date,
-        max_active_tis_per_dag=1
-    ).expand(table_name=to_update_tables) \
-    >> purge_bt_rows_before_date_wrapper \
-        .partial(
+        table_names=to_update_tables
+    ) \
+    >> purge_bt_rows_before_date_wrapper(
         table_update_date=to_purge_except_date,
-        max_active_tis_per_dag=1
-    ).expand(table=to_purge_tables)
+        table_names=to_purge_tables
+    )

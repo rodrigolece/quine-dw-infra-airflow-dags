@@ -139,7 +139,7 @@ with airflow.DAG(
         task_id=config["dag_name_bt_fast_serve"],
         trigger_dag_id=config["dag_name_bt_fast_serve"],
         wait_for_completion=True,
-        poke_interval=60 * 2,
+        poke_interval=300,
         retries=1,
         conf={
             "override_tables": {
