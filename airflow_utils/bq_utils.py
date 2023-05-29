@@ -296,6 +296,7 @@ def add_rows_to_bt_tables(
         method="GET",
         data={
             "psk": CR_PSK,
+            "table": bt_table_name,
             "payload_str": json.dumps(payload)
         },
         headers={
