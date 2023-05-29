@@ -130,18 +130,22 @@ def get_override_or_default_purge_bt_tables_previous_to_date_str(**context):
 
 
 @task
-def export_dw_table_wrapper(to_update_table: str, **context):
-    print(
-        f"export_dw_table_wrapper to_update_table: {to_update_table}"
-    )
-    export_dw_table(
-        config=config,
-        dataset="serving_prod",
-        data_format="CSV",
-        compression=None,
-        table_name=to_update_table,
-        bucket_uri=f"{BUCKET}/{bt_table_prefix}{to_update_table}_*.csv"
-    ).execute(context)
+def for_each_export_dw_table(update_table_names: List[str], **context):
+    for index, table in enumerate(update_table_names):
+        print(
+            f"[{index/len(update_table_names)}] Exporting table: {table}..."
+        )
+        export_dw_table(
+            config=config,
+            dataset="serving_prod",
+            data_format="CSV",
+            compression=None,
+            table_name=table,
+            bucket_uri=f"{BUCKET}/{bt_table_prefix}{table}_*.csv"
+        ).execute(context)
+        print(
+            f"[{index/len(update_table_names)}] Finished exporting table: {table}"
+        )
 
 
 @task
@@ -221,9 +225,7 @@ with airflow.DAG(
     empty_gcs_bucket_task \
     >> purge_collection_task \
     >> purge_queue_for_job(job_type=config["k8s_job_config_name"], config=config) \
-    >> export_dw_table_wrapper.expand(
-        to_update_table=to_update_tables,
-    ) \
+    >> for_each_export_dw_table(update_table_names=to_update_tables) \
     >> create_replicaset_wcfg(
         display_name="dw_fast_serve_bt_import",
         endpoint="/kube-entity/replicaset/create/fast_serve_bt_import",
