@@ -97,6 +97,7 @@ with airflow.DAG(
         (
             run_sql_update(query_name="github_user_events", **kwargs)
             >> run_sql_update(query_name="github_pr_events", **kwargs)
+            >> run_sql_update(query_name="github_pr_text", **kwargs)
             >> run_sql_update(query_name="github_repo_events", **kwargs)
             >> run_sql_update(query_name="github_forks", **kwargs)
             >> run_sql_update(query_name="github_stargazers", **kwargs)
@@ -177,6 +178,6 @@ with airflow.DAG(
         >> task_groups["misc_dataset"]
         >> [
             run_sub_dag(config["dag_name_serving_analytics"], sync=False),
-            run_sub_dag(config["dag_name_user_issue_recommendations"], sync=False)
+            run_sub_dag(config["dag_name_user_issue_recommendations"], sync=False),
         ]
     )
