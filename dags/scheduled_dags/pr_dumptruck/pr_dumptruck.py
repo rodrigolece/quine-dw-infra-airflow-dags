@@ -119,11 +119,14 @@ def read_tbl_from_conf(**context):
     conf = context["dag_run"].conf or {}
     pr_dumptruck_dataset = conf["dumptruck_from_dataset"]
     pr_dumptruck_table = conf["dumptruck_from_table"]
+    gcs_prefix = conf.get("gcs_prefix", "")
     print("Got tbl from conf:")
     print(f"pr_dumptruck_dataset: {pr_dumptruck_dataset}")
     print(f"pr_dumptruck_table: {pr_dumptruck_table}")
+    print(f"gcs_prefix: {gcs_prefix}")
     Variable.set("pr_dumptruck_dataset", pr_dumptruck_dataset)
     Variable.set("pr_dumptruck_table", pr_dumptruck_table)
+    Variable.set("gcs_prefix", gcs_prefix)
 
 
 @task(task_id=f"store_cr_token", provide_context=True)
@@ -136,9 +139,9 @@ def store_gcs_auth_token(**kwargs):
 CUR_YYYY_MM_DD = datetime.datetime.now().strftime("%Y-%m-%d")
 BUCKET = config["queue_bucket_source"]
 GS_BUCKET = f"gs://{BUCKET}/"
-RAW_BUCKETPATH = f"prs_bq_dump/raw/{CUR_YYYY_MM_DD}"
-SPLIT_BUCKETPATH = f"prs_bq_dump/split/{CUR_YYYY_MM_DD}"
-PROC_BUCKETPATH = f"prs_bq_dump/embeddings/{CUR_YYYY_MM_DD}"
+RAW_BUCKETPATH = f"prs_bq_dump/raw/{CUR_YYYY_MM_DD}{{{{ var.value.gcs_prefix }}}}"
+SPLIT_BUCKETPATH = f"prs_bq_dump/split/{CUR_YYYY_MM_DD}{{{{ var.value.gcs_prefix }}}}"
+PROC_BUCKETPATH = f"prs_bq_dump/embeddings/{CUR_YYYY_MM_DD}{{{{ var.value.gcs_prefix }}}}"
 RAW_BUCKET = f"{GS_BUCKET}{RAW_BUCKETPATH}/*.jsonl.gz"
 LINES_PER_FILE = 10000
 
@@ -150,7 +153,6 @@ with airflow.DAG(
     max_active_runs=1,
     default_args=default_args,
 ) as dag:
-
     (
         # run_sql_delete_internal_wcfg("daily_quine_users_pr_dump", not_found_ok=True)  # TODO
         # >> run_sql_update_wcfg("_internal", "daily_quine_users_pr_dump")  # TODO
