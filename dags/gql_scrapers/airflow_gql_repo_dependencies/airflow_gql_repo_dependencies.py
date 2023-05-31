@@ -24,7 +24,7 @@ RETRIES = 1
 RETRY_DELAY = datetime.timedelta(minutes=10)
 
 NODES_NUMBER = 2
-PODS_NUMBER = 13
+PODS_NUMBER = 15
 PODS_IMAGE_VERSION = config["pods_image_version"]
 
 
