@@ -63,8 +63,16 @@ with airflow.DAG(
         # pylint: disable=expression-not-assigned
         (
             (
-                run_sql_update(query_name="devrank_github_user_scores", **kwargs)
-                >> run_sql_update(query_name="devrank_quine_user_scores", **kwargs)
+                run_sql_update(
+                    query_name="devrank_users_famous_for", dataset="_internal", config=config
+                )
+                >> run_sql_update(
+                    query_name="devrank_users_top_lang", dataset="_internal", config=config
+                )
+                >> (
+                    run_sql_update(query_name="devrank_github_user_scores", **kwargs),
+                    run_sql_update(query_name="devrank_quine_user_scores", **kwargs),
+                )
             ),
             (
                 run_sql_update(query_name="devrank_curent_repos_user_contribs", **kwargs)
