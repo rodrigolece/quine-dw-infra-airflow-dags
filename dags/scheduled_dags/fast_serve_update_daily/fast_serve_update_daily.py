@@ -233,7 +233,7 @@ with airflow.DAG(
         image_label=config["pods_image_version"],
     ) \
     >> populate_gcs_to_bt_queue() \
-    >> resize_pool_wcfg("up", config["node_pool"], to_size=1) \
+    >> resize_pool_wcfg("up", config["node_pool"], to_size=3) \
     >> make_sleep_task(num_seconds=300) \
     >> await_queue_exhaustion_wcfg(
         subscription_id=config["queue_sub_id"],
