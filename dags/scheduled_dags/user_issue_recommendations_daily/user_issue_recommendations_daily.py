@@ -117,8 +117,8 @@ with airflow.DAG(
     )
 
     load_pr_embeddings = run_sql_insert_wcfg("scraper", "github_pr_embeddings")
-    build_user_prs_normalized_average_user_vector = run_sql_update_wcfg(
-        "_internal", "user_prs_normalized_average_vector"
+    build_quine_user_prs_vector_prototypes = run_sql_update_wcfg(
+        "_internal", "quine_user_prs_vector_prototypes"
     )
 
     build_serving_prod_table = run_sql_update_wcfg(
@@ -137,7 +137,7 @@ with airflow.DAG(
         >> run_pr_dumptruck
         >> load_pr_dumptruck_gcs_output_to_bq
         >> load_pr_embeddings
-        >> build_user_prs_normalized_average_user_vector
+        >> build_quine_user_prs_vector_prototypes
         >> build_serving_prod_table
         >> trigger_dagrun.TriggerDagRunOperator(
             task_id=config["dag_name_bt_fast_serve"],
