@@ -29,7 +29,7 @@ RETRIES = 1
 RETRY_DELAY = datetime.timedelta(minutes=10)
 
 NODES_NUMBER = 1
-PODS_NUMBER = 1
+PODS_NUMBER = 4
 
 create_replicaset_wcfg = partial(create_replicaset, config=config)
 delete_replicaset_wcfg = partial(delete_replicaset, config=config)
