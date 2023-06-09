@@ -65,6 +65,8 @@ with airflow.DAG(
             run_sql_update("serving_prod", "github_language_aggregates_by_author"),
             run_sql_update("serving_prod", "github_topic_aggregates_by_author"),
             run_sql_update("serving_prod", "github_language_timeseries_by_author"),
+            run_sql_update("serving_prod", "github_language_timeseries_by_author_jsonify"),
             run_sql_update("serving_prod", "github_topic_timeseries_by_author"),
+            run_sql_update("serving_prod", "github_topic_timeseries_by_author_jsonify"),
         )
     )
