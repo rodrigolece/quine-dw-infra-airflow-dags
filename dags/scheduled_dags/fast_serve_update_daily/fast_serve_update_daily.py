@@ -79,7 +79,7 @@ default_update_table_names = [
     # for Issue Matching model
     "github_repository_jsonify",
     "github_stargazers_cumulative_weekly_by_repo",
-    "github_language_timeseries_by_author",
+    "github_language_timeseries_by_author_jsonify",
     "github_topic_timeseries_by_author_jsonify"
 
     # "github_stargazer_graph_by_repo", # Not added yet
