@@ -79,8 +79,8 @@ default_update_table_names = [
     # for Issue Matching model
     "github_repository_jsonify",
     "github_stargazers_cumulative_weekly_by_repo",
-    # [disabled until fix in bq-ops] "github_language_timeseries_by_author_jsonify",
-    # [disabled until fix in bq-ops] "github_topic_timeseries_by_author_jsonify"
+    "github_language_timeseries_by_author_jsonify",
+    "github_topic_timeseries_by_author_jsonify"
 
     # "github_stargazer_graph_by_repo", # Not added yet
     # "github_topic_aggregates_by_author", # Not added yet
