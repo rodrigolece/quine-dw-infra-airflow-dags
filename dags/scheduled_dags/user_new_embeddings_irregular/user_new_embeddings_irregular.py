@@ -119,9 +119,9 @@ with airflow.DAG(
     )
 
     load_pr_embeddings = run_sql_insert_wcfg("scraper", "github_pr_embeddings")
-    build_user_prs_normalized_average_user_vector = run_sql_update_wcfg(
-        "_internal", "user_prs_normalized_average_vector"
-    )
+    # build_user_prs_normalized_average_user_vector = run_sql_update_wcfg(
+    #     "_internal", "user_prs_normalized_average_vector"
+    # )
 
     dummy_op = DummyOperator(task_id="No_new_PRs_dummy_op")
 
@@ -132,7 +132,7 @@ with airflow.DAG(
         >> run_pr_dumptruck
         >> load_pr_dumptruck_gcs_output_to_bq
         >> load_pr_embeddings
-        >> build_user_prs_normalized_average_user_vector
+        # >> build_user_prs_normalized_average_user_vector
     )  # \
     # >> add_row_to_bt_table(
     #     config=config,
