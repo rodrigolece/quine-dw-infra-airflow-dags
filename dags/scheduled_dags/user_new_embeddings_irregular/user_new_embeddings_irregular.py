@@ -4,7 +4,7 @@ from functools import partial
 import airflow
 from airflow.operators import trigger_dagrun
 from airflow.operators.dummy import DummyOperator
-from airflow.operators.python import BranchPythonOperator, PythonOperator
+from airflow.operators.python import BranchPythonOperator
 
 from airflow_utils.bq_utils import (
     get_table_num_rows,
@@ -14,7 +14,6 @@ from airflow_utils.bq_utils import (
     run_sql_update,
 )
 from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.misc import BT_UPDATE_TABLE_DATE_STR_PREFIX
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
@@ -42,9 +41,9 @@ run_sql_delete_internal_wcfg = partial(run_sql_delete_internal, config=config)
 # Specific DAG data and tasks
 
 # Transformations of config variables
-GCS_PREFIX = "irreg"
+GCS_PREFIX = "irreg"  # FIXED DUE TO INGESTION TABLE, BE CAREFUL IF CHANGING
 CUR_YYYY_MM_DD = datetime.datetime.now().strftime("%Y-%m-%d")
-TBL_INTERNAL_GCS_UPLOAD = config["tbl_embeddings_ingestion"]
+TBL_INTERNAL_GCS_UPLOAD = config["tbl_embeddings_ingestion"]  # FIXED DUE TO INGESTION TABLE
 BUCKET_PRS = config["bucket_prs"]
 PRS_EMB_BUCKETPATH = f"prs_bq_dump/embeddings/{CUR_YYYY_MM_DD}{GCS_PREFIX}"
 
@@ -85,17 +84,9 @@ with airflow.DAG(
         "email": alert_email_recipients,
     },
 ) as dag:
-    new_quine_users_pr_dump = run_sql_update_wcfg(
-        "_internal", "quine_users_new_text_for_pr_inference"
-    )
-
     skip_if_no_new_prs = BranchPythonOperator(
         task_id="continue_if_pr_table_not_empty",
         python_callable=continue_if_nrows_not_empty(data_new_quine_users_pr_dump_nrows),
-    )
-
-    get_daily_quine_users_pr_dump_table_num_rows = get_table_num_rows_wcfg(
-        dataset="temp", table_name="quine_users_new_text_for_pr_inference"
     )
 
     run_pr_dumptruck = trigger_dagrun.TriggerDagRunOperator(
@@ -111,55 +102,20 @@ with airflow.DAG(
         },
     )
 
-    load_pr_dumptruck_gcs_output_to_bq = load_gcs_to_bq_wcfg(
-        BUCKET_PRS,
-        PRS_EMB_BUCKETPATH,
-        f"_internal.{TBL_INTERNAL_GCS_UPLOAD}_{GCS_PREFIX}",
-        doc_md_addl="Load issue dumptruck Data",
-    )
-
-    load_pr_embeddings = run_sql_insert_wcfg("scraper", "github_pr_embeddings")
-    # build_user_prs_normalized_average_user_vector = run_sql_update_wcfg(
-    #     "_internal", "user_prs_normalized_average_vector"
-    # )
-
-    dummy_op = DummyOperator(task_id="No_new_PRs_dummy_op")
-
     (
-        new_quine_users_pr_dump
-        >> get_daily_quine_users_pr_dump_table_num_rows
+        run_sql_update_wcfg("_internal", "quine_users_new_text_for_pr_inference")
+        >> get_table_num_rows_wcfg(
+            dataset="temp", table_name="quine_users_new_text_for_pr_inference"
+        )
         >> skip_if_no_new_prs
         >> run_pr_dumptruck
-        >> load_pr_dumptruck_gcs_output_to_bq
-        >> load_pr_embeddings
-        # >> build_user_prs_normalized_average_user_vector
-    )  # \
-    # >> add_row_to_bt_table(
-    #     config=config,
-    #     bt_table_name="_internal_tables_update_date_str",
-    #     row_key="gh_issues_sorted_by_score_for_user_by_repo",
-    #     family_col_value_tuples=[
-    #         ["cf1", "table_name", "gh_issues_sorted_by_score_for_user_by_repo"],
-    #         ["cf1", "str", "doestr_{{ts_nodash}}"],
-    #     ]
-    # ) \
-    # >> add_row_to_bt_table(
-    #     config=config,
-    #     bt_table_name="_internal_tables_update_date_str",
-    #     row_key="gh_issues_count_for_user_by_repo_filtered",
-    #     family_col_value_tuples=[
-    #         ["cf1", "table_name", "gh_issues_count_for_user_by_repo_filtered"],
-    #         ["cf1", "str", "doestr_{{ts_nodash}}"],
-    #     ]
-    # ) \
-    # >> add_row_to_bt_table(
-    #     config=config,
-    #     bt_table_name="_internal_tables_update_date_str",
-    #     row_key="gh_issues_issues_cnt_for_user_by_repo",
-    #     family_col_value_tuples=[
-    #         ["cf1", "table_name", "gh_issues_issues_cnt_for_user_by_repo"],
-    #         ["cf1", "str", "doestr_{{ts_nodash}}"],
-    #     ]
-    # )
+        >> load_gcs_to_bq_wcfg(
+            BUCKET_PRS,
+            PRS_EMB_BUCKETPATH,
+            f"_internal.{TBL_INTERNAL_GCS_UPLOAD}_{GCS_PREFIX}",
+            doc_md_addl="Load issue dumptruck Data",
+        )
+        >> run_sql_insert_wcfg("scraper", "github_pr_embeddings_irreg")
+    )
 
-    skip_if_no_new_prs >> dummy_op
+    skip_if_no_new_prs >> DummyOperator(task_id="No_new_PRs_dummy_op")
