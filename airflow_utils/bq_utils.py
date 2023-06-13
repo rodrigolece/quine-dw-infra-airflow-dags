@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from typing import Dict, Optional, List
+from typing import Dict, List, Optional
 
 from airflow.models import Variable
 from airflow.providers.http.operators.http import SimpleHttpOperator
@@ -34,25 +34,37 @@ def run_sql_delete_internal(
     )
 
 
-def run_sql_update(
+def _run_sql_script(
+    script_type: str,
     dataset: str,
     query_name: str,
     config: Dict,
-    num_days_prior: Optional[int] = 7,
+    num_days_prior: Optional[int] = None,
     trigger_rule: TriggerRule = TR_NONE_FAILED,
     **kwargs,
-) -> BashHttpOperator:
+):
     """
-    Run query from `dw-infra-bigquery-ops` specified in the file `{dataset}/update/{query_name}`.
-    `num_days_prior` is a standard argument to many of these queries; can be ignored if not used.
+    Main function for creating the HttpOperator required for a dw-bigquery-ops script call. See
+    upstream functions for more details.
+    """
+    is_script_update = script_type.lower() == "update"
+    script_type = "" if is_script_update else script_type.lower()
+    task_type = "run" if is_script_update else script_type.lower()
+    params = {
+        "psk": CR_PSK,
+        "dataset": dataset,
+        "query": query_name,
+        **kwargs,
+    }
+    if num_days_prior is not None:
+        params["num_days_prior"] = num_days_prior
+    uid = kwargs.get("uid", "")
 
-    Non-standard query parameters can be specified as kwargs.
-    """
     return BashHttpOperator(
-        task_id=f"cr_run_sql_{dataset}--{query_name}",
-        doc_md=f"Run the script {dataset}--{query_name} within BQ",
+        task_id=f"cr_{task_type}_sql_{dataset}--{query_name}{uid}",
+        doc_md=f"Run the {script_type} script {dataset}--{query_name} within BQ",
         http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
-        endpoint="/",
+        endpoint=f"/{script_type}",
         method="GET",
         data={
             "psk": CR_PSK,
@@ -68,6 +80,25 @@ def run_sql_update(
     )
 
 
+def run_sql_update(
+    dataset: str,
+    query_name: str,
+    config: Dict,
+    num_days_prior: Optional[int] = 7,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
+    **kwargs,
+) -> BashHttpOperator:
+    """
+    Run query from `dw-infra-bigquery-ops` specified in the file `{dataset}/update/{query_name}`.
+    `num_days_prior` is a standard argument to many of these queries; can be ignored if not used.
+
+    Non-standard query parameters can be specified as kwargs.
+    """
+    return _run_sql_script(
+        "update", dataset, query_name, config, num_days_prior, trigger_rule, **kwargs
+    )
+
+
 def run_sql_insert(
     dataset: str,
     query_name: str,
@@ -80,23 +111,20 @@ def run_sql_insert(
     The only essential difference from `run_sql_update` is that the file resides in the `insert`
     directory, but semantically the query should be an INSERT rather than CREATE TABLE / UPDATE one.
     """
-    return SimpleHttpOperator(
-        task_id=f"cr_insert_sql_{dataset}--{query_name}",
-        doc_md=f"Insert into {dataset}--{query_name} within BQ",
-        http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
-        endpoint="/insert",
-        method="GET",
-        data={
-            "psk": CR_PSK,
-            "dataset": dataset,
-            "query": query_name,
-            **kwargs,
-        },
-        headers={
-            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
-        },
-        trigger_rule=trigger_rule,
-    )
+    return _run_sql_script("insert", dataset, query_name, config, trigger_rule, **kwargs)
+
+
+def run_sql_proc(
+    dataset: str,
+    query_name: str,
+    config: Dict,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
+    **kwargs,
+) -> SimpleHttpOperator:
+    """
+    Run query from `dw-infra-bigquery-ops` specified in the file `{dataset}/proc/{query_name}`.
+    """
+    return _run_sql_script("proc", dataset, query_name, config, trigger_rule, **kwargs)
 
 
 def run_sql_rename(
@@ -265,7 +293,7 @@ def purge_bt_rows_before_date(
             "tables_str": json.dumps(table_names_dict),
             "date_str": date_str,
             "date_str_prefix": date_str_prefix,
-            "previous_days_to_delete": previous_days_to_delete
+            "previous_days_to_delete": previous_days_to_delete,
         },
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
@@ -294,11 +322,7 @@ def add_rows_to_bt_tables(
         http_conn_id=config["cloudrun_dw_sql_http_conn_id"],
         endpoint="/bt/add_rows_to_tables",
         method="GET",
-        data={
-            "psk": CR_PSK,
-            "table": bt_table_name,
-            "payload_str": json.dumps(payload)
-        },
+        data={"psk": CR_PSK, "table": bt_table_name, "payload_str": json.dumps(payload)},
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
         },
