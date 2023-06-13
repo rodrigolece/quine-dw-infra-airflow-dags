@@ -50,7 +50,7 @@ PRS_EMB_BUCKETPATH = f"prs_bq_dump/embeddings/{CUR_YYYY_MM_DD}"
 # !!CAREFUL WITH THIS ONE!! It gets used for both `serving_prod.github_issue_recommendations_for_users`
 # and gets passed to BigTable afterwards via `bt_fast_serve`. Make sure you're using the same
 # format.
-DAY_OF_EXECUTION_STR = (BT_UPDATE_TABLE_DATE_STR_PREFIX + "{{ts_nodash}}",)
+DAY_OF_EXECUTION_STR = BT_UPDATE_TABLE_DATE_STR_PREFIX + "{{ts_nodash}}"
 
 
 def continue_if_nrows_not_empty(prs_table_nrows):
