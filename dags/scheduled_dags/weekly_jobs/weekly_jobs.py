@@ -24,7 +24,7 @@ with airflow.DAG(
     config["dag_name"],
     "catchup=False",
     start_date=datetime.datetime(2023, 6, 7),
-    schedule_interval=None,
+    schedule_interval=config["dag_schedule_interval"],
     default_args={
         "owner": OWNER,
         "retries": RETRIES,
