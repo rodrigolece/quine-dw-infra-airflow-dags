@@ -2,7 +2,7 @@ import os
 import shutil
 import yaml
 import argparse
-from typing import List
+from typing import List, Optional
 from pathlib import Path
 
 
@@ -137,12 +137,17 @@ def check_has_dag_config(files: List[str]):
         if check_file_is_dag_config(filename):
             has_dag_config = True
             if len(files) > 3:
-                raise ValueError("Error while expanding DAG. More than one .py file in directory containing "
-                                 "DAG config.")
+                raise ValueError(f"Error while expanding DAG. More than one .py file in directory "
+                                 f"containing DAG config. File: {file}")
     return has_dag_config
 
-
-def recursive_overwrite(src: str, dest: str, current_dir_has_dag_config: bool, current_env: str):
+def recursive_overwrite(
+        src: str,
+        dest: str,
+        current_dir_has_dag_config: bool,
+        current_env: str,
+        skip_build: Optional[bool] = False
+):
     if os.path.isdir(src):
         if not os.path.isdir(dest):
             os.makedirs(dest)
@@ -150,11 +155,13 @@ def recursive_overwrite(src: str, dest: str, current_dir_has_dag_config: bool, c
             open(os.path.join(dest, "__init__.py"), 'w').close()
         files = os.listdir(src)
         for f in files:
-            recursive_overwrite(os.path.join(src, f),
-                                os.path.join(dest, f),
-                                check_has_dag_config(files),
-                                current_env
-                                )
+            recursive_overwrite(
+                os.path.join(src, f),
+                os.path.join(dest, f),
+                check_has_dag_config(files),
+                current_env,
+                skip_build
+            )
     else:
         if current_dir_has_dag_config:
             filename = os.path.basename(src)
@@ -163,8 +170,9 @@ def recursive_overwrite(src: str, dest: str, current_dir_has_dag_config: bool, c
                 os.makedirs(dag_folder_for_current_env)
             dest = os.path.join(dag_folder_for_current_env, filename)
             shutil.copyfile(src, dest)
-            if check_file_is_dag_config(filename):
-                adapt_dag_config_to_env(src, dest, current_env)
+            if not skip_build:
+                if check_file_is_dag_config(filename):
+                    adapt_dag_config_to_env(src, dest, current_env)
 
         else:
             shutil.copyfile(src, dest)
@@ -178,4 +186,9 @@ if __name__ == "__main__":
     parser.add_argument('--dest', dest='dest', type=str, help='DAG dest folder')
 
     args = parser.parse_args()
-    recursive_overwrite(src=args.src, dest=args.dest, current_dir_has_dag_config=False, current_env=args.env)
+    recursive_overwrite(
+        src=args.src,
+        dest=args.dest,
+        current_dir_has_dag_config=False,
+        current_env=args.env
+    )

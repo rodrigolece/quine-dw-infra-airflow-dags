@@ -4,3 +4,4 @@ tmp-dags/
 dags/.DS_Store
 tmp_experimental_dags/
 build
+build_and_deploy_tools/gcs_files_cache.json
