@@ -9,6 +9,11 @@ such `from airflow_utils.dag_configs import get_dag_config`
 - Each DAG dir must have a `dag_config.yml` file for the DAG
   - the YAML file must have a `dag_name: ` key. The value can be anything you want
 
+## Tools
+Check out `./build_and_deploy_tools` for two cli scripts that handle:
+- quick upload to Airflow for experimenting
+- cleanup of old DAGs
+
 ## To test build step locally
 In the rood of the project, run 
 `python3 build_and_deploy_tools/build_dags_dir.py --env=prod --src=./dags --dest=./tmp-dags`
