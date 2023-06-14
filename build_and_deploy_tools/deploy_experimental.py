@@ -54,6 +54,7 @@ def gcs_check_or_create_experimental_dir():
 
 def upload_to_airflow_bucket(src_path, dest_path):
     bucket = gcs_client.get_bucket(DAGS_BUCKET)
+    dest_path = dest_path.replace(TMP_BUILD_DIR, '')
     if os.path.isfile(src_path):
         blob = bucket.blob(os.path.join(dest_path, os.path.basename(src_path)))
         blob.upload_from_filename(src_path)
@@ -66,26 +67,6 @@ def upload_to_airflow_bucket(src_path, dest_path):
             upload_to_airflow_bucket(
                 item, os.path.join(dest_path, os.path.basename(item))
             )
-#
-# def deploy_dag(dag_name: str, dag_dir_path: str):
-#
-#     bucket = gcs_client.get_bucket('mybucket')
-#
-#     # local_path_to_dag = ''
-#     # blob = bucket.blob('myfile')
-#     # blob.upload_from_filename(f"{DAGS_DIR}/{local_path_to_dag}")
-#
-#     assert os.path.isdir(dag_dir_path)
-#     for local_file in glob.glob(dag_dir_path + '/**'):
-#         if not os.path.isfile(local_file):
-#            deploy_dag(dag_name, local_file)
-#     else:
-#         gcs_path = f'{DAGS_BUCKET}/{DAGS_DIR}{os.path.basename(local_file)}'
-#         remote_path = os.path.join(gcs_path, local_file[1 + len(local_path):])
-#         blob = bucket.blob(remote_path)
-#         blob.upload_from_filename(local_file)
-#     print(f'⚙️ Uploading {dag_name}...')
-#     print(f'👌 Successfully uploaded {dag_name}')
 
 
 def delete_dag(dag_name: str):
@@ -114,6 +95,6 @@ if __name__ == "__main__":
     print(f'⚙️ Uploading {args.dag_name}...')
     upload_to_airflow_bucket(
         src_path=compiled_dag_path,
-        dest_path=f'dags/dags/{compiled_dag_path}',
+        dest_path=f'dags/dags{compiled_dag_path}',
     )
     print(f'👌 Successfully uploaded {args.dag_name}')

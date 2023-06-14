@@ -170,7 +170,6 @@ def recursive_overwrite(
                 os.makedirs(dag_folder_for_current_env)
             dest = os.path.join(dag_folder_for_current_env, filename)
             shutil.copyfile(src, dest)
-            print ('skip build value: ', skip_build)
             if not skip_build:
                 if check_file_is_dag_config(filename):
                     adapt_dag_config_to_env(src, dest, current_env)

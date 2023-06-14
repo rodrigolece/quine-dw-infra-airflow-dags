@@ -1,4 +1,3 @@
-
 # build_dags_dir.py:
 Used in the GitHub workflow to build dags. Not intended for manual usage
 
