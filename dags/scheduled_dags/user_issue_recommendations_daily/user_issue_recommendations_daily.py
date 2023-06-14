@@ -47,6 +47,11 @@ TBL_INTERNAL_GCS_UPLOAD = config["tbl_embeddings_ingestion"]
 BUCKET_PRS = config["bucket_prs"]
 PRS_EMB_BUCKETPATH = f"prs_bq_dump/embeddings/{CUR_YYYY_MM_DD}"
 
+# !!CAREFUL WITH THIS ONE!! It gets used for both `serving_prod.github_issue_recommendations_for_users`
+# and gets passed to BigTable afterwards via `bt_fast_serve`. Make sure you're using the same
+# format.
+DAY_OF_EXECUTION_STR = BT_UPDATE_TABLE_DATE_STR_PREFIX + "{{ts_nodash}}"
+
 
 def continue_if_nrows_not_empty(prs_table_nrows):
     def inner_fn(**context):
@@ -90,14 +95,7 @@ with airflow.DAG(
         python_callable=continue_if_nrows_not_empty(data_daily_quine_users_pr_dump_nrows),
     )
 
-    daily_quine_users_pr_dump = run_sql_update_wcfg(
-        "_internal", "quine_users_daily_pr_dump_for_inference"
-    )
-    get_daily_quine_users_pr_dump_table_num_rows = get_table_num_rows_wcfg(
-        dataset="temp", table_name="quine_users_daily_pr_dump_for_inference"
-    )
-
-    run_pr_dumptruck = trigger_dagrun.TriggerDagRunOperator(
+    dag_pr_dumptruck = trigger_dagrun.TriggerDagRunOperator(
         task_id=config["dag_name_pr_dumptruck"],
         trigger_dag_id=config["dag_name_pr_dumptruck"],
         wait_for_completion=True,
@@ -108,64 +106,56 @@ with airflow.DAG(
             "dumptruck_from_table": "quine_users_daily_pr_dump_for_inference",
         },
     )
-
-    load_pr_dumptruck_gcs_output_to_bq = load_gcs_to_bq_wcfg(
-        BUCKET_PRS,
-        PRS_EMB_BUCKETPATH,
-        f"_internal.{TBL_INTERNAL_GCS_UPLOAD}",
-        doc_md_addl="Load issue dumptruck Data",
-    )
-
-    load_pr_embeddings = run_sql_insert_wcfg("scraper", "github_pr_embeddings")
-    build_quine_user_prs_vector_prototypes = run_sql_update_wcfg(
-        "_internal", "quine_user_prs_vector_prototypes"
-    )
-
-    build_serving_prod_table = run_sql_update_wcfg(
-        "serving_prod",
-        "github_issue_recommendations_for_users",
-        # !!CAREFUL WITH THIS ONE!! It also gets passed down below, to bt_fast_serve. Make
-        # sure you're using the same format.
-        day_of_execution_str=BT_UPDATE_TABLE_DATE_STR_PREFIX + "{{ts_nodash}}",
-    )
-    dummy_op = DummyOperator(task_id="No_new_PRs_dummy_op")
-
-    (
-        daily_quine_users_pr_dump
-        >> get_daily_quine_users_pr_dump_table_num_rows
-        >> skip_if_no_new_prs
-        >> run_pr_dumptruck
-        >> load_pr_dumptruck_gcs_output_to_bq
-        >> load_pr_embeddings
-        >> build_quine_user_prs_vector_prototypes
-        >> build_serving_prod_table
-        >> trigger_dagrun.TriggerDagRunOperator(
-            task_id=config["dag_name_bt_fast_serve"],
-            trigger_dag_id=config["dag_name_bt_fast_serve"],
-            wait_for_completion=True,
-            poke_interval=300,
-            retries=1,
-            conf={
-                "override_tables": {
-                    "update": {
-                        "tables": [
-                            "gh_issues_sorted_by_score_for_user_by_repo",
-                            "gh_issues_count_for_user_by_repo_filtered",
-                            "gh_issues_issues_cnt_for_user_by_repo",
-                        ]
-                    },
-                    "purge": {
-                        "previous_to_date_str": str("{{ts_nodash}}"),
-                        "tables": [
-                            "gh_issues_sorted_by_score_for_user_by_repo",
-                            "gh_issues_count_for_user_by_repo_filtered",
-                            "gh_issues_issues_cnt_for_user_by_repo",
-                        ],
-                    },
+    dag_bt_fast_serve = trigger_dagrun.TriggerDagRunOperator(
+        task_id=config["dag_name_bt_fast_serve"],
+        trigger_dag_id=config["dag_name_bt_fast_serve"],
+        wait_for_completion=True,
+        poke_interval=300,
+        retries=1,
+        conf={
+            "override_tables": {
+                "update": {
+                    "tables": [
+                        "gh_issues_sorted_by_score_for_user_by_repo",
+                        "gh_issues_count_for_user_by_repo_filtered",
+                        "gh_issues_issues_cnt_for_user_by_repo",
+                    ]
+                },
+                "purge": {
+                    "previous_to_date_str": str("{{ts_nodash}}"),
+                    "tables": [
+                        "gh_issues_sorted_by_score_for_user_by_repo",
+                        "gh_issues_count_for_user_by_repo_filtered",
+                        "gh_issues_issues_cnt_for_user_by_repo",
+                    ],
                 },
             },
+        },
+    )
+
+    (
+        run_sql_update_wcfg("_internal", "quine_users_daily_pr_dump_for_inference")  # get new PRs
+        >> get_table_num_rows_wcfg(
+            dataset="temp", table_name="quine_users_daily_pr_dump_for_inference"
         )
-    )  # \
+        >> skip_if_no_new_prs
+        >> dag_pr_dumptruck  # Run PR dumptruck DAG for new PRs
+        >> load_gcs_to_bq_wcfg(  # load embeddings from GCS (output of PR dumptruck) -> BQ
+            BUCKET_PRS,
+            PRS_EMB_BUCKETPATH,
+            f"_internal.{TBL_INTERNAL_GCS_UPLOAD}",
+            doc_md_addl="Load issue dumptruck Data",
+        )
+        >> run_sql_insert_wcfg("scraper", "github_pr_embeddings")  # load embeddings
+        >> run_sql_update_wcfg("_internal", "quine_user_prs_vector_prototypes")  # get user embeds
+        >> run_sql_update_wcfg("_internal", "quine_user_issue_recommendations")  # score all issues
+        >> run_sql_update_wcfg(  # create serving_prod tables for serving Issues For You
+            "serving_prod",
+            "github_issue_recommendations_for_users",
+            day_of_execution_str=DAY_OF_EXECUTION_STR,
+        )
+        >> dag_bt_fast_serve  # push to BigTable
+    )
     # >> add_row_to_bt_table(
     #     config=config,
     #     bt_table_name="_internal_tables_update_date_str",
@@ -194,4 +184,4 @@ with airflow.DAG(
     #     ]
     # )
 
-    skip_if_no_new_prs >> dummy_op
+    skip_if_no_new_prs >> DummyOperator(task_id="No_new_PRs_dummy_op")
