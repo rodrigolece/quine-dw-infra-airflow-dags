@@ -14,17 +14,13 @@ import os
 
 from google.cloud import storage
 
-from build_dags_dir import recursive_overwrite, check_has_dag_config
+from build_dags_dir import recursive_overwrite
 
 GCS_EXPERIMENTAL_DIR_NAME = "experimental"
 DAGS_BUCKET="us-west1-airflow-us-west1-ad2f5a64-bucket"
 DAGS_DIR="dags"
 TMP_BUILD_DIR=os.path.abspath(os.path.dirname(os.path.abspath(__file__))+'/../tmp_experimental_dags')
 DAG_SRC_DIR=os.path.abspath(os.path.dirname(os.path.abspath(__file__))+'/../dags')
-
-# def caca():
-#     print(DAG_SRC_DIR)
-# caca()
 
 
 gcs_client = storage.Client(project='quine-ml-data')
