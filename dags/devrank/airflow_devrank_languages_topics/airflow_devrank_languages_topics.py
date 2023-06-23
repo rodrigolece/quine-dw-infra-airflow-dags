@@ -52,12 +52,10 @@ with airflow.DAG(
     SOURCE_TABLE_SECOND_PASS = "source_pagination_langs_topics"
     TOPIC_ID = config["queue_topic_id"]
     # NB: the topic name lang-topics (lang is singular) is not a mistake, there are inconsistent names throughout
-    NUM_DAYS_PRIOR = 6
 
     src_tab_update_kwargs = {
         "dataset": "devrank",
         "config": config,
-        "num_days_prior": NUM_DAYS_PRIOR,
     }
 
     populate_queue_first_pass = populate_queue_generic(
