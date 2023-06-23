@@ -58,7 +58,6 @@ with airflow.DAG(
         "dataset": "devrank",
         "config": config,
         "num_days_prior": NUM_DAYS_PRIOR,
-        "param_num_days_prior": True,
     }
 
     populate_queue_first_pass = populate_queue_generic(
