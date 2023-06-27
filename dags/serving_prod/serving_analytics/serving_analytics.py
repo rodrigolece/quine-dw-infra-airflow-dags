@@ -65,6 +65,24 @@ with airflow.DAG(
         (run_sql_update(query_name="_quine_topic_user_prevalence", **kwargs))
         task_groups[taskg.group_id] = taskg
 
+    with TaskGroup(group_id="library_tables") as taskg:
+        # pylint: disable=expression-not-assigned
+        (
+            run_sql_update(query_name="_library_adjacent_data", **kwargs)
+            >> run_sql_update(query_name="_library_adoption_repos", **kwargs)
+            >> run_sql_update(query_name="_library_adoption_users", **kwargs)
+            >> run_sql_update(query_name="_library_basic_stats", **kwargs)
+            >> run_sql_update(query_name="_library_item_usage_metrics", **kwargs)
+            >> run_sql_update(query_name="_library_item_usage_monthly_users", **kwargs)
+            >> run_sql_update(query_name="_library_user_stats_per_client", **kwargs)
+            >> run_sql_update(query_name="_library_user_stats_per_library", **kwargs)
+            # depends on _library_user_stats_per_client
+            >> run_sql_update(query_name="_library_user_metrics_per_client", **kwargs)
+            # depends on _library_user_stats_per_library
+            >> run_sql_update(query_name="_library_user_metrics_per_library", **kwargs)
+        )
+        task_groups[taskg.group_id] = taskg
+
     # TASK SCHEDULE GRAPH
     # --------------------
 
@@ -73,4 +91,5 @@ with airflow.DAG(
         task_groups["auxiliary_tables"]
         >> task_groups["main_tables"]
         >> task_groups["auxiliary_tables2"]
+        >> task_groups["library_tables"]
     )
