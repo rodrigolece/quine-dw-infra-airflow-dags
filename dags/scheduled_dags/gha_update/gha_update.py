@@ -92,7 +92,7 @@ def make_kwargs(dataset: str, **overrides):
         "dataset": dataset,
         "config": config,
         "month_start": f"{{{{ var.value.{config['variable_month_start']} }}}}",
-        "month_end ": f"{{{{ var.value.{config['variable_month_end']} }}}}",
+        "month_end": f"{{{{ var.value.{config['variable_month_end']} }}}}",
         "day_start": f"{{{{ var.value.{config['variable_day_start']} }}}}",
         "day_end": f"{{{{ var.value.{config['variable_day_end']} }}}}",
         "daily_flag": f"{{{{ var.value.{config['variable_daily_flag']} }}}}",
