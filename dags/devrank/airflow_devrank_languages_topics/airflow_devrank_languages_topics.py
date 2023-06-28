@@ -53,11 +53,6 @@ with airflow.DAG(
     TOPIC_ID = config["queue_topic_id"]
     # NB: the topic name lang-topics (lang is singular) is not a mistake, there are inconsistent names throughout
 
-    src_tab_update_kwargs = {
-        "dataset": "devrank",
-        "config": config,
-    }
-
     populate_queue_first_pass = populate_queue_generic(
         TOPIC_ID,
         endpoint=f"/populate-queue-from-table/devrank-lang-topics/{TOPIC_ID}",
@@ -109,10 +104,10 @@ with airflow.DAG(
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> make_sleep_task(num_seconds=30)
         >> create_rs
-        >> run_sql_update(query_name=SOURCE_TABLE_FIRST_PASS, **src_tab_update_kwargs)
+        >> run_sql_update(dataset="devrank", query_name=SOURCE_TABLE_FIRST_PASS, config=config)
         >> populate_queue_first_pass
         >> make_sleep_task(num_seconds=30)
-        >> run_sql_update(query_name=SOURCE_TABLE_SECOND_PASS, **src_tab_update_kwargs)
+        >> run_sql_update(dataset="devrank", query_name=SOURCE_TABLE_SECOND_PASS, config=config)
         >> populate_queue_second_pass
         >> make_sleep_task(
             num_seconds=300
