@@ -1,3 +1,4 @@
+import datetime
 import time
 from typing import Dict, Optional
 
@@ -123,3 +124,7 @@ def run_sub_dag(
 
 def get_inversed_now_timestamp() -> int:
     return MAX_INT - int(time.time())
+
+
+def get_str_from_datetime(dt: datetime.datetime, fmt: str) -> str:
+    return datetime.datetime.strftime(dt, fmt)
