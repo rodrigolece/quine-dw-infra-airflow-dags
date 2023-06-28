@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
 from airflow.models import Variable
 from airflow.providers.http.operators.http import SimpleHttpOperator
@@ -39,7 +39,6 @@ def _run_sql_script(
     dataset: str,
     query_name: str,
     config: Dict,
-    num_days_prior: Optional[int] = None,
     trigger_rule: TriggerRule = TR_NONE_FAILED,
     **kwargs,
 ):
@@ -47,18 +46,9 @@ def _run_sql_script(
     Main function for creating the HttpOperator required for a dw-bigquery-ops script call. See
     upstream functions for more details.
     """
-    is_script_update = script_type.lower() == "update"
-    script_type = "" if is_script_update else script_type.lower()
-    task_type = "run" if is_script_update else script_type.lower()
-    params = {
-        "psk": CR_PSK,
-        "dataset": dataset,
-        "query": query_name,
-        **kwargs,
-    }
-    if num_days_prior is not None:
-        params["num_days_prior"] = num_days_prior
-    uid = kwargs.get("uid", "")
+    script_type = script_type.lower()
+    task_type = "run" if script_type.lower() == "update" else script_type.lower()
+    uid = kwargs.pop("uid", "")
 
     return BashHttpOperator(
         task_id=f"cr_{task_type}_sql_{dataset}--{query_name}{uid}",
@@ -70,7 +60,6 @@ def _run_sql_script(
             "psk": CR_PSK,
             "dataset": dataset,
             "query": query_name,
-            "num_days_prior": num_days_prior,
             **kwargs,
         },
         headers={
@@ -84,7 +73,6 @@ def run_sql_update(
     dataset: str,
     query_name: str,
     config: Dict,
-    num_days_prior: Optional[int] = 7,
     trigger_rule: TriggerRule = TR_NONE_FAILED,
     **kwargs,
 ) -> BashHttpOperator:
@@ -94,9 +82,7 @@ def run_sql_update(
 
     Non-standard query parameters can be specified as kwargs.
     """
-    return _run_sql_script(
-        "update", dataset, query_name, config, num_days_prior, trigger_rule, **kwargs
-    )
+    return _run_sql_script("update", dataset, query_name, config, trigger_rule, **kwargs)
 
 
 def run_sql_insert(
@@ -105,7 +91,7 @@ def run_sql_insert(
     config: Dict,
     trigger_rule: TriggerRule = TR_NONE_FAILED,
     **kwargs,
-) -> SimpleHttpOperator:
+) -> BashHttpOperator:
     """
     Run query from `dw-infra-bigquery-ops` specified in the file `{dataset}/insert/{query_name}`.
     The only essential difference from `run_sql_update` is that the file resides in the `insert`
@@ -120,7 +106,7 @@ def run_sql_proc(
     config: Dict,
     trigger_rule: TriggerRule = TR_NONE_FAILED,
     **kwargs,
-) -> SimpleHttpOperator:
+) -> BashHttpOperator:
     """
     Run query from `dw-infra-bigquery-ops` specified in the file `{dataset}/proc/{query_name}`.
     """

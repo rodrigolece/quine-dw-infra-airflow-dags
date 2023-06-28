@@ -1,5 +1,6 @@
 import datetime
 import logging
+from typing import Dict, Any
 
 import airflow
 from airflow.decorators import task
@@ -8,7 +9,11 @@ from airflow.utils.task_group import TaskGroup
 
 from airflow_utils.bq_utils import run_sql_update
 from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.misc import make_sleep_task_random, run_sub_dag
+from airflow_utils.misc import (
+    get_str_from_datetime,
+    make_sleep_task_random,
+    run_sub_dag,
+)
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
@@ -57,14 +62,68 @@ def get_is_daily_value_from_conf(**context):
     Variable.set(config["variable_num_days_prior"], num_days_prior)
 
 
+def get_gha_params() -> Dict[str, Any]:
+    """
+    Make standard query parameters for the daily/weekly update scripts.
+
+    Previously these arguments were generated inside dw-bigquery-ops and they were moved
+    here to make way for a more general `/update` endpoint. The exception is the parameter
+    `mod_env` (the modulus used to determine the subsample) which was kept in its original place.
+
+    Parameters
+    ----------
+    num_days_prior: int
+        The number of days to subtract to the current date which are going to count towards the update.
+        Typically 1 or 6 days.
+    is_daily: bool
+        Is this for a daily update (as opposed to a weekly one)?
+
+    NB: the parameters above aren't passed as function arguments but instead they are set using
+    Airflow Variables.
+
+    Returns
+    ----------
+    query_params: Dict[str, Any]
+        A dictionary of future BQ parameters: month_start, month_end, day_start, day_end, daily_flag.
+        * `month_start`, `month_end` are used to define the tables reqd for weekly updates
+        * `day_start`, `day_end are timestamps used to define the date range within the tables
+        * `daily_flag` defines whether to instead update a single day (`is_daily`) from the GHA
+          view rather than the weekly update from the prior tables.
+        * `view_yyymmdd`, the name of the view corresponding to the date before `date_end` for
+          a daily query (note that this will normally be interpolated as an unsafe param outside BQ).
+    """
+    num_days_prior = f"{{{{ var.value.{config['variable_num_days_prior']} }}}}"
+    is_daily = f"{{{{ var.value.{config['variable_is_daily']} }}}}"
+
+    c_date = datetime.datetime.now()
+    date_start = c_date - datetime.timedelta(days=num_days_prior)
+
+    EOD = datetime.timedelta(days=1) - datetime.timedelta(microseconds=1)
+    PREV_DAY = -datetime.timedelta(days=1)
+    date_endm1 = c_date + PREV_DAY
+    date_end = c_date + EOD
+
+    TIMESTAMP_FMT = "%Y-%m-%d %H:%M:%S.%f"
+
+    query_params = {
+        "month_start": get_str_from_datetime(date_start, "%Y%m"),
+        "month_end ": get_str_from_datetime(date_end, "%Y%m"),
+        "day_start": get_str_from_datetime(date_start, TIMESTAMP_FMT) + "+00",
+        "day_end": get_str_from_datetime(date_end, TIMESTAMP_FMT) + "+00",
+        "daily_flag": is_daily,
+        "view_yyyymmdd": get_str_from_datetime(date_endm1, "%Y%m%d"),
+    }
+
+    return query_params
+
+
 def make_kwargs(dataset: str, **overrides):
     """Make keyword arguments for `run_sql_update` calls"""
     kwargs = {
         "dataset": dataset,
         "config": config,
-        "num_days_prior": f"{{{{ var.value.{config['variable_num_days_prior']} }}}}",
-        "is_daily": f"{{{{ var.value.{config['variable_is_daily']} }}}}",
     }
+    kwargs.update(get_gha_params())
     kwargs.update(overrides)
     return kwargs
 
