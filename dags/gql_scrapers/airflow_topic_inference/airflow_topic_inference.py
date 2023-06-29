@@ -1,6 +1,8 @@
 import datetime
 
 import airflow
+from airflow.decorators import task
+from airflow.models import Variable
 
 from airflow_utils.bq_utils import get_table_num_rows, run_sql_update, run_sql_delete_internal
 from airflow_utils.dag_configs import get_dag_config
@@ -11,7 +13,7 @@ from airflow_utils.gcp_admin_utils import (
     populate_queue_generic,
     resize_pool,
 )
-from airflow_utils.misc import CR_PSK, make_sleep_task
+from airflow_utils.misc import CR_PSK, get_str_from_datetime, make_sleep_task
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
@@ -32,6 +34,41 @@ default_args = {
 NODES_NUMBER = 20
 PODS_NUMBER = 40
 PODS_IMAGE_VERSION = config["pods_image_version"]
+
+NUM_DAYS_PRIOR: int = 15  # TODO: fix this to 7 days
+"""
+Previously being passed as argument to the '/' endpoint that would set 'day_start' and 'day_end'.
+
+The general calculation was taken out of the new '/update' endpoint so instead
+we need to pass the two parameters directly.
+"""
+
+
+@task(task_id="get_variable_values")
+def get_values_from_conf():
+    """
+    Get the script input parameters from config -> Variables:
+        * `day_start`, `day_end are timestamps used to define the date range within the tables
+    """
+    c_date = datetime.datetime.utcnow()
+    date_start = c_date - datetime.timedelta(days=NUM_DAYS_PRIOR)
+
+    EOD = datetime.timedelta(days=1) - datetime.timedelta(microseconds=1)
+    date_end = c_date + EOD
+
+    TIMESTAMP_FMT = "%Y-%m-%d %H:%M:%S.%f"
+    day_start_tmstp = get_str_from_datetime(date_start, TIMESTAMP_FMT) + "+00"
+    day_end_tmstp = get_str_from_datetime(date_end, TIMESTAMP_FMT) + "+00"
+
+    Variable.set(config["variable_day_start"], day_start_tmstp)
+    Variable.set(config["variable_day_end"], day_end_tmstp)
+
+
+def get_date_kwargs():
+    return {
+        "day_start": f"{{{{ var.value.{config['variable_day_start']} }}}}",
+        "day_end": f"{{{{ var.value.{config['variable_day_end']} }}}}",
+    }
 
 
 with airflow.DAG(
@@ -83,14 +120,15 @@ with airflow.DAG(
         config=config,
     )
 
+    date_kwargs = get_date_kwargs()
+
     # TASK SCHEDULE GRAPH
 
     # pylint: disable=expression-not-assigned
     (
-        run_sql_delete_internal(SOURCE_TABLE, not_found_ok=False, config=config)
-        >> run_sql_update(
-            SOURCE_DATASET, SOURCE_TABLE, num_days_prior=15, config=config
-        )  # TODO: fix this to 7 days
+        get_values_from_conf()
+        >> run_sql_delete_internal(SOURCE_TABLE, not_found_ok=True, config=config)
+        >> run_sql_update(SOURCE_DATASET, SOURCE_TABLE, config=config, **date_kwargs)
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> make_sleep_task(num_seconds=30)
         >> get_table_num_rows(SOURCE_DATASET, SOURCE_TABLE, config=config)
