@@ -44,7 +44,7 @@ we need to pass the two parameters directly.
 """
 
 
-@task(task_id="get_variable_values", provide_context=False)
+@task(task_id="get_variable_values")
 def get_values_from_conf():
     """
     Get the script input parameters from config -> Variables:
