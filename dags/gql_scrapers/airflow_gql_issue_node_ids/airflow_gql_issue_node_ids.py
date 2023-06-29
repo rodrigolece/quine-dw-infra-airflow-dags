@@ -68,8 +68,8 @@ with airflow.DAG(
 
     await_queue = await_queue_exhaustion(
         subscription_id=config["queue_sub_id"],
-        poke_interval=5,
-        empty_for=4,
+        poke_interval=11,
+        empty_for=10,
         task_id="await_gql_issue_nodes_queue_finish",
         config=config,
     )
