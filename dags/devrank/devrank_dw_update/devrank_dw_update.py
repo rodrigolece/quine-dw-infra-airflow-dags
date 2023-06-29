@@ -75,7 +75,7 @@ with airflow.DAG(
                 )
             ),
             (
-                run_sql_update(query_name="devrank_curent_repos_user_contribs", **kwargs)
+                run_sql_update(query_name="devrank_current_repos_user_contribs", **kwargs)
                 >> run_sql_update(query_name="devrank_repo_timeseries", **kwargs)
             ),
             (

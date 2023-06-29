@@ -8,7 +8,11 @@ from airflow.utils.task_group import TaskGroup
 
 from airflow_utils.bq_utils import run_sql_update
 from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.misc import make_sleep_task_random, run_sub_dag
+from airflow_utils.misc import (
+    get_str_from_datetime,
+    make_sleep_task_random,
+    run_sub_dag,
+)
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
@@ -18,29 +22,38 @@ OWNER = "ML team"
 RETRIES = 1
 RETRY_DELAY = datetime.timedelta(minutes=10)
 
+
 # --------- Variable configuration
 
 
-@task(task_id="get_is_daily_value", provide_context=True)
-def get_is_daily_value_from_conf(**context):
+@task(task_id="get_variable_values", provide_context=True)
+def get_values_from_conf(**context):
     """
-    Get the script input parameters from config -> Variables:
-        * num_days_prior: how many prior days to scan when updating from GHA
-        * is_daily: whether to hit the table (view) of a single day in GHA and hence incur much
-          less cost than the monthly views (is_daily=False).
+    Get the script input parameters from config -> Variables.
+
+    Previously these arguments were generated inside dw-bigquery-ops and they were moved
+    here to make way for a more general `/update` endpoint. The exception is the parameter
+    `mod_env` (the modulus used to determine the subsample) which was kept in its original place.
+
+        * `month_start`, `month_end` are used to define the tables reqd for weekly updates
+        * `day_start`, `day_end are timestamps used to define the date range within the tables
+        * `daily_flag` defines whether to instead update a single day from the GHA view rather
+          than the weekly update from the prior tables.
+        * `view_yyyymmdd`, the name of the view corresponding to the date before `date_end` for
+          a daily query (note that this will normally be interpolated as an unsafe param outside BQ).
     """
+    data_interval_start = context["ds"]  # DAG run’s logical date as YYYY-MM-DD string
+    c_date = datetime.datetime.strptime(data_interval_start, "%Y-%m-%d")
+
     conf = context["dag_run"].conf or {}
 
+    # the starting point is num_days_prior and is_daily
     if "is_daily" not in conf:
-        data_interval_start = context["ds"]  # not pendulum.DateTime, string yyyy-mm-dd
-        day_of_week = (
-            datetime.date.weekday(datetime.datetime.strptime(data_interval_start, "%Y-%m-%d")) + 1
-        )
+        day_of_week = datetime.date.weekday(c_date) + 1
 
         if day_of_week in (2, 3, 5, 6):
             is_daily, num_days_prior = True, 1
-
-        else:  # 0 (or 7, it doesn't matter) and 4
+        else:
             is_daily, num_days_prior = False, 6
 
     else:
@@ -53,8 +66,24 @@ def get_is_daily_value_from_conf(**context):
             logging.warning("Cannot set num_days_prior > 1 for is_daily run")
             num_days_prior = 1
 
-    Variable.set(config["variable_is_daily"], is_daily)
-    Variable.set(config["variable_num_days_prior"], num_days_prior)
+    # set GHA arguments
+    date_start = c_date - datetime.timedelta(days=num_days_prior)
+
+    EOD = datetime.timedelta(days=1) - datetime.timedelta(microseconds=1)
+    PREV_DAY = -datetime.timedelta(days=1)
+    date_endm1 = c_date + PREV_DAY
+    date_end = c_date + EOD
+
+    TIMESTAMP_FMT = "%Y-%m-%d %H:%M:%S.%f"
+    day_start_tmstp = get_str_from_datetime(date_start, TIMESTAMP_FMT) + "+00"
+    day_end_tmstp = get_str_from_datetime(date_end, TIMESTAMP_FMT) + "+00"
+
+    Variable.set(config["variable_month_start"], get_str_from_datetime(date_start, "%Y%m"))
+    Variable.set(config["variable_month_end"], get_str_from_datetime(date_end, "%Y%m"))
+    Variable.set(config["variable_day_start"], day_start_tmstp)
+    Variable.set(config["variable_day_end"], day_end_tmstp)
+    Variable.set(config["variable_daily_flag"], is_daily)
+    Variable.set(config["variable_view_yyyymmdd"], get_str_from_datetime(date_endm1, "%Y%m%d"))
 
 
 def make_kwargs(dataset: str, **overrides):
@@ -62,8 +91,12 @@ def make_kwargs(dataset: str, **overrides):
     kwargs = {
         "dataset": dataset,
         "config": config,
-        "num_days_prior": f"{{{{ var.value.{config['variable_num_days_prior']} }}}}",
-        "is_daily": f"{{{{ var.value.{config['variable_is_daily']} }}}}",
+        "month_start": f"{{{{ var.value.{config['variable_month_start']} }}}}",
+        "month_end": f"{{{{ var.value.{config['variable_month_end']} }}}}",
+        "day_start": f"{{{{ var.value.{config['variable_day_start']} }}}}",
+        "day_end": f"{{{{ var.value.{config['variable_day_end']} }}}}",
+        "daily_flag": f"{{{{ var.value.{config['variable_daily_flag']} }}}}",
+        "view_yyyymmdd": f"{{{{ var.value.{config['variable_view_yyyymmdd']} }}}}",
     }
     kwargs.update(overrides)
     return kwargs
@@ -170,7 +203,7 @@ with airflow.DAG(
     )
     (
         make_sleep_task_random(num_seconds_max=600, doc_md=doc_sleep)
-        >> get_is_daily_value_from_conf()
+        >> get_values_from_conf()
         >> task_groups["detail_dataset"]
         >> task_groups["current_dataset"]
         >> run_sub_dag(config["dag_name_i12_lang_id"])

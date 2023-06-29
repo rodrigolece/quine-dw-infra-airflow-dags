@@ -23,7 +23,7 @@ envs:
     alert_emails_csv: rodrigolece@quine.sh
   prod:
     dag_is_paused_upon_creation: True
-    dag_schedule_interval: null
+    dag_schedule_interval: "0 6 * * *"
     dag_catchup: False
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
