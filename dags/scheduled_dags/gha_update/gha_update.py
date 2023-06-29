@@ -42,14 +42,15 @@ def get_values_from_conf(**context):
         * `view_yyyymmdd`, the name of the view corresponding to the date before `date_end` for
           a daily query (note that this will normally be interpolated as an unsafe param outside BQ).
     """
-    data_interval_start = context["ds"]  # DAG run’s logical date as YYYY-MM-DD string
-    c_date = datetime.datetime.strptime(data_interval_start, "%Y-%m-%d")
+    # data_interval_start = context["ds"]  # DAG run’s logical date as YYYY-MM-DD string
+    # logical_date = datetime.datetime.strptime(data_interval_start, "%Y-%m-%d")
+    c_date = datetime.datetime.utcnow()
 
     conf = context["dag_run"].conf or {}
 
     # the starting point is num_days_prior and is_daily
     if "is_daily" not in conf:
-        day_of_week = datetime.date.weekday(c_date) + 1
+        day_of_week = datetime.date.weekday(c_date)
 
         if day_of_week in (2, 3, 5, 6):
             is_daily, num_days_prior = True, 1
