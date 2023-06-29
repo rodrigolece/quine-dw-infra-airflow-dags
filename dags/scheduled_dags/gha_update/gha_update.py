@@ -52,7 +52,7 @@ def get_values_from_conf(**context):
     if "is_daily" not in conf:
         day_of_week = datetime.date.weekday(c_date)
 
-        if day_of_week in (2, 3, 5, 6):
+        if day_of_week not in (0, 3):
             is_daily, num_days_prior = True, 1
         else:
             is_daily, num_days_prior = False, 6
