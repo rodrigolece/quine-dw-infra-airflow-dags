@@ -18,6 +18,8 @@ envs:
     pods_image_version: latest
     queue_sub_id: "env-dev-quine-topic-inference-sub"
     queue_topic_id: "env-dev-quine-topic-inference"
+    variable_day_start: "env_dev_topic_inf_day_start"
+    variable_day_end: "env_dev_topic_inf_day_end"
     alert_emails_csv: rodrigolece@quine.sh
   prod:
     dag_is_paused_upon_creation: True
@@ -29,4 +31,6 @@ envs:
     pods_image_version: latest
     queue_sub_id: "env-prod-quine-topic-inference-sub"
     queue_topic_id: "env-prod-quine-topic-inference"
+    variable_day_start: "env_prod_topic_inf_day_start"
+    variable_day_end: "env_prod_topic_inf_day_end"
     alert_emails_csv: alex@quine.sh,rodrigolece@quine.sh,tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
