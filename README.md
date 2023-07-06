@@ -14,7 +14,7 @@ Check out `./build_and_deploy_tools` for two cli scripts that handle:
 - quick upload to Airflow for experimenting
 - cleanup of old DAGs
 
-## To test build step locally
+## To test build step locally 
 In the rood of the project, run 
 `python3 build_and_deploy_tools/build_dags_dir.py --env=prod --src=./dags --dest=./tmp-dags`
 Note: ./tmp-dags is already added to .gitignore
