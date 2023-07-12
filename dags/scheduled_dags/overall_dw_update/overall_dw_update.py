@@ -20,7 +20,10 @@ from airflow_utils.misc import run_sub_dag
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
 alert_email_recipients = config["alert_emails_csv"].split(",")
+
 # AIRFLOW SETUP
 OWNER = "ML team"
 RETRIES = 1
@@ -113,7 +116,7 @@ with airflow.DAG(
             >> run_sql_update(query_name="monitoring_github_commits", **current_config)
             >> run_sql_update(query_name="source_recles", **internal_config)
             >> run_dag_recles
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="commits_load") as taskg:
@@ -136,7 +139,7 @@ with airflow.DAG(
             >> run_sql_delete_internal(
                 table_name="commits_repo_sha_current", not_found_ok=False, config=config
             )  # from commits_ingestion_pr
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="commits_post_proc") as taskg:
@@ -158,7 +161,7 @@ with airflow.DAG(
             >> run_sql_delete_internal(
                 table_name="commits_ingestion", not_found_ok=False, config=config
             )
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="bq_final") as taskg:
@@ -175,7 +178,7 @@ with airflow.DAG(
             )
             >> run_sql_insert(query_name="github_commits_first", **internal_config)
             >> run_sub_dag(config["dag_name_serving_prod_weekly_update"], poke_interval=60 * 2)
-        )
+        )  # type: ignore
         # expect user scoring to go here
         task_groups[taskg.group_id] = taskg
 
@@ -184,29 +187,29 @@ with airflow.DAG(
             run_sql_update(query_name="_time_series_weekly", **analytics_config)
             >> run_sql_update(query_name="github_time_series_metrics", **analytics_config)
             >> run_sql_update(query_name="github_repo_metrics_mom", **analytics_config)
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     # TASK SCHEDULE GRAPH
     # --------------------
 
     # Once RECLES has finished, load the data to BQ, run the initial ingestion processing, and begin email <> user GQL
-    task_groups["recles"] >> task_groups["commits_load"] >> run_dag_gql_user
+    task_groups["recles"] >> task_groups["commits_load"] >> run_dag_gql_user  # type: ignore
 
     # When both RECLES AND GQL Repo Metadata are complete, run the topic inference and language inference
-    (run_dag_gql_repo, task_groups["recles"]) >> run_dag_topics
-    (run_dag_gql_repo, task_groups["recles"]) >> run_dag_i12_lang_id
+    (run_dag_gql_repo, task_groups["recles"]) >> run_dag_topics  # type: ignore
+    (run_dag_gql_repo, task_groups["recles"]) >> run_dag_i12_lang_id  # type: ignore
 
     # When both GQL repo metadata AND GQL user ids (+ hence RECLES) are complete, perform commit processing
     # and insert -> `detail`
-    (run_dag_gql_repo, run_dag_gql_user) >> task_groups["commits_post_proc"]
+    (run_dag_gql_repo, run_dag_gql_user) >> task_groups["commits_post_proc"]  # type: ignore
 
     # When both commits are fully processed/inserted and topics complete, finalise BQ table updates + serving_analytics
     (
         (task_groups["commits_post_proc"], run_dag_topics, run_dag_i12_lang_id)
         >> task_groups["bq_final"]
         >> task_groups["serving_analytics"]
-    )
+    )  # type: ignore
 
     # Finally, trigger DevRank's master DAG asynchronously
-    task_groups["bq_final"] >> run_dag_devrank_dw_update
+    task_groups["bq_final"] >> run_dag_devrank_dw_update  # type: ignore

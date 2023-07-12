@@ -136,7 +136,7 @@ def populate_queue_generic(
     endpoint: str,
     params: Dict,
     config: Dict,
-    u_id: str = None,
+    u_id: Optional[str] = None,
     doc_md_addl="",
     trigger_rule: TriggerRule = TR_NONE_FAILED,
 ):
@@ -174,7 +174,10 @@ def populate_queue_generic(
 
 
 def purge_queue_for_job(
-    job_type: str, config: Dict, u_id: str = None, trigger_rule: TriggerRule = TR_NONE_FAILED
+    job_type: str,
+    config: Dict,
+    u_id: Optional[str] = None,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
 ):
     """
     Purge the queue that corresponds to the selected 'job_type'.

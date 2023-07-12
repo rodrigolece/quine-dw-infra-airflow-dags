@@ -4,7 +4,12 @@ import airflow
 from airflow.decorators import task
 from airflow.models import Variable
 
-from airflow_utils.bq_utils import get_table_num_rows, run_sql_update, run_sql_delete_internal
+from airflow_utils.bq_utils import (
+    get_table_num_rows,
+    run_sql_update,
+    run_sql_delete_internal,
+    TR_NONE_FAILED,
+)
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import (
     await_queue_exhaustion,
@@ -17,6 +22,8 @@ from airflow_utils.misc import CR_PSK, get_str_from_datetime, make_sleep_task
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
 alert_email_recipients = config["alert_emails_csv"].split(",")
 YESTERDAY = datetime.datetime.now() - datetime.timedelta(days=1)
 default_args = {
@@ -128,7 +135,9 @@ with airflow.DAG(
     (
         get_values_from_conf()
         >> run_sql_delete_internal(SOURCE_TABLE, not_found_ok=True, config=config)
-        >> run_sql_update(SOURCE_DATASET, SOURCE_TABLE, config=config, **date_kwargs)
+        >> run_sql_update(
+            SOURCE_DATASET, SOURCE_TABLE, config=config, trigger_rule=TR_NONE_FAILED, **date_kwargs
+        )
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> make_sleep_task(num_seconds=30)
         >> get_table_num_rows(SOURCE_DATASET, SOURCE_TABLE, config=config)
@@ -140,4 +149,4 @@ with airflow.DAG(
         >> await_queue
         >> delete_rs
         >> resize_pool("down", config["node_pool"], to_size=0, config=config)
-    )
+    )  # type: ignore
