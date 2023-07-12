@@ -4,7 +4,7 @@ from typing import Optional
 
 import airflow
 from airflow.decorators import task
-from airflow.hooks.base_hook import BaseHook
+from airflow.hooks.base_hook import BaseHook  # type: ignore
 from airflow.models import Variable
 from airflow.providers.http.operators.http import SimpleHttpOperator
 
@@ -26,6 +26,8 @@ from airflow_utils.misc import make_sleep_task
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
 alert_email_recipients = config["alert_emails_csv"].split(",")
 YESTERDAY = datetime.datetime.now() - datetime.timedelta(days=1)
 default_args = {
@@ -146,7 +148,6 @@ with airflow.DAG(
     max_active_runs=1,
     default_args=default_args,
 ) as dag:
-
     (
         # run_sql_delete_internal_wcfg("es_index_issue_dump", not_found_ok=True)  # TODO
         # >> run_sql_update_wcfg("_internal", "es_index_issue_dump")  # TODO
@@ -198,4 +199,4 @@ with airflow.DAG(
             endpoint="/issue-dumptruck-replicaset/delete",
         )
         >> resize_pool_wcfg("down", config["node_pool"], to_size=0)
-    )
+    )  # type: ignore
