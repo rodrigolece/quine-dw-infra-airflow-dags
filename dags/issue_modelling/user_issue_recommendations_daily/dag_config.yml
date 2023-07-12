@@ -1,0 +1,40 @@
+# All dag configs, e.g. name, schedule cron string, etc. should be placed in this file
+# The dag name as a key is *mandatory* and is used in an intermediary build step in GH actions
+# Each entry will result in GCS having two deployed version prefixed by "env_{env_name}_".
+
+# Example: given a "my_dag" entry in this file, GH actions will build "env_dev_my_dag" and "env_prod_my_dag", according
+# to the branch it runs on
+# in the Airflow GCS bucket
+
+dag_name: "user_issue_recommendations_daily"
+envs:
+  dev:
+    dag_is_paused_upon_creation: True
+    dag_catchup: False
+    dag_schedule_interval: null
+    cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
+    cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
+    cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
+    cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
+
+    bucket_prs: "env-dev-quine-users-prs-data"
+    tbl_embeddings_ingestion: "_pr_embeddings_ingestion"
+    dag_name_pr_dumptruck: "env_dev_subtask_pr_dumptruck"
+    dag_name_bt_fast_serve: "env_dev_fast_serve_update_daily"
+    dag_name_issuemodel_posthoc: "env_dev_subtask_issuemodel_posthoc"
+    alert_emails_csv: tudor@quine.sh
+  prod:
+    dag_is_paused_upon_creation: True
+    dag_catchup: False
+    dag_schedule_interval: null
+    cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
+    cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
+    cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
+    cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"
+
+    bucket_prs: "env-prod-quine-users-prs-data"
+    tbl_embeddings_ingestion: "_pr_embeddings_ingestion"
+    dag_name_pr_dumptruck: "env_prod_subtask_pr_dumptruck"
+    dag_name_bt_fast_serve: "env_prod_fast_serve_update_daily"
+    dag_name_issuemodel_posthoc: "env_prod_subtask_issuemodel_posthoc"
+    alert_emails_csv: tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com

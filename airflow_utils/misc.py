@@ -96,6 +96,7 @@ def run_sub_dag(
     poke_interval: int = 300,
     retries: int = 1,
     trigger_rule: TriggerRule = TR_NONE_FAILED,
+    **kwargs,
 ):
     """
     Trigger a sub DAG
@@ -119,6 +120,7 @@ def run_sub_dag(
         poke_interval=poke_interval,
         retries=retries,
         trigger_rule=trigger_rule,
+        **kwargs,
     )
 
 
