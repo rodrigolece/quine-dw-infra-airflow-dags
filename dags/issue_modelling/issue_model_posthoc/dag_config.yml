@@ -22,6 +22,7 @@ envs:
     gcs_bucket: "env-dev-issues-data"
     pods_image_version: "latest"
     alert_emails_csv: alex@quine.sh
+    var_cur_datetime: "env_dev_imph_cur_datetime"
   prod:
     dag_is_paused_upon_creation: True
     dag_catchup: True
@@ -36,3 +37,4 @@ envs:
     gcs_bucket: "issues-data"
     pods_image_version: "latest"
     alert_emails_csv: alex@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
+    var_cur_datetime: "env_prod_imph_cur_datetime"
