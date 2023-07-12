@@ -209,6 +209,7 @@ def load_gcs_to_bq(
     bucket_prefix: str,
     destination_table: str,
     config: Dict,
+    source_format: str = "JSON",
     u_id: Optional[str] = None,
     doc_md_addl: str = "",
     trigger_rule: TriggerRule = TR_NONE_FAILED,
@@ -243,6 +244,7 @@ def load_gcs_to_bq(
             "bucket_name": bucket_name,
             "path_prefix": bucket_prefix,
             "destination_table": destination_table,
+            "source_format": source_format,
         },
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
