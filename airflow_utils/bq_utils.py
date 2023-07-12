@@ -47,7 +47,7 @@ def _run_sql_script(
     upstream functions for more details.
     """
     script_type = script_type.lower()
-    task_type = "run" if script_type.lower() == "update" else script_type.lower()
+    task_type = "run" if script_type == "update" else script_type
     uid = kwargs.pop("uid", "")
 
     return BashHttpOperator(
@@ -209,7 +209,8 @@ def load_gcs_to_bq(
     bucket_prefix: str,
     destination_table: str,
     config: Dict,
-    u_id: str = None,
+    source_format: str = "JSON",
+    u_id: Optional[str] = None,
     doc_md_addl: str = "",
     trigger_rule: TriggerRule = TR_NONE_FAILED,
 ) -> BashHttpOperator:
@@ -243,6 +244,7 @@ def load_gcs_to_bq(
             "bucket_name": bucket_name,
             "path_prefix": bucket_prefix,
             "destination_table": destination_table,
+            "source_format": source_format,
         },
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
