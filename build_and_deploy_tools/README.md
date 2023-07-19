@@ -10,7 +10,11 @@ Use this when you want something deployed straight to our cloud Airflow instance
 - gcp console installed and authenticated locally
 
 ## Usage:
-`python3 build_and_deploy_tools/deploy_experimental.py```
+`python3 build_and_deploy_tools/deploy_experimental.py {path}/{to}/{your_dag_dir_relative_to_dags_dir}`
+
+Real-world examples:
+- for recles: `python3 build_and_deploy_tools/deploy_experimental.py recles`
+- for devrank_dw_update: `python3 build_and_deploy_tools/deploy_experimental.py devrank/devrank_dw_update` (notice the `/devrank` prefix for its parent dir)
 - pushes the code as is, aka dumb copy
 or
 `python3 build_and_deploy_tools/deploy_experimental.py --skip-build`
@@ -23,6 +27,7 @@ Utility script that searches for all occurrences of supplied string in the Airfl
 Can also handle their deletion
 
 ## Usage:
-`python3 build_and_deploy_tools/cleanup.py my_dag_name`
+`python3 build_and_deploy_tools/cleanup.py my_dag_name` 
 - use the included CLI selector tool to specify which files you want to delete
 - confirm -> delete
+- Tip: don't add `.py` to your dag name 
