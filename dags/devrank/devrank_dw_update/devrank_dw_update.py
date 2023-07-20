@@ -1,13 +1,19 @@
 import datetime
 
 import airflow
+from airflow.decorators import task
+from airflow.operators.dummy import DummyOperator
+from airflow.operators.python import BranchPythonOperator, get_current_context
 from airflow.utils.task_group import TaskGroup
+from airflow.utils.trigger_rule import TriggerRule
 
-from airflow_utils.bq_utils import run_sql_update, run_sql_insert
+from airflow_utils.bq_utils import run_sql_insert, run_sql_update
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import populate_queue_generic
 from airflow_utils.misc import CR_PSK, run_sub_dag
 from airflow_utils.skip_utils import skip_if_specified
+
+TR_ALL_SUCCESS = TriggerRule.ALL_SUCCESS
 
 config = get_dag_config(__file__)
 alert_email_recipients = config["alert_emails_csv"].split(",")
@@ -16,7 +22,27 @@ OWNER = "ML team"
 RETRIES = 1
 RETRY_DELAY = datetime.timedelta(minutes=10)
 
-# --------- DAG definition
+
+@task(task_id="xcom_daily_flag_from_conf", provide_context=True)
+def get_daily_flag_from_conf(**context):
+    conf = context["dag_run"].conf or {}
+    flag = conf.get("is_daily", False)
+    # kwargs["task_instance"].xcom_push(key="is_daily_flag", value=flag)
+    return flag  # if a task returns a value that value is automatically pushed
+
+
+def get_branch_from_conf():
+    task_instance = get_current_context()["task_instance"]
+    task_id = (
+        "bonuses_branch_entrypoint"
+        if task_instance.xcom_pull(task_ids="xcom_daily_flag_from_conf")
+        else "devrank_branch_entrypoint"
+    )
+
+    return task_id
+
+
+# =======================================================================================
 
 with airflow.DAG(
     config["dag_name"],
@@ -38,19 +64,50 @@ with airflow.DAG(
 ) as dag:
     task_groups = {}
 
-    with TaskGroup(group_id="update_detail_current_tables") as taskg:
+    with TaskGroup(group_id="run_devrank") as taskg:
         kwargs = {
             "dataset": "devrank",
             "config": config,
+            "trigger_rule": TR_ALL_SUCCESS,
+        }
+
+        update_dates = run_sql_insert(query_name="dates", **kwargs)
+
+        # pylint: disable=expression-not-assigned
+        (
+            run_sub_dag(config["dag_name_devrank"], trigger_rule=TR_ALL_SUCCESS)
+            >> run_sql_insert(query_name="detail_devrank_repos", **kwargs)
+            >> run_sql_insert(query_name="detail_devrank_users", **kwargs)
+            >> update_dates
+            # The line below should be moved out of this task group and into the join
+            # if there is ever a need to update current repo scores AFTER calculating
+            # bonuses.
+            # For the time being there isn't and so we group the task with the
+            # pure DevRank calculation.
+            >> run_sql_update(query_name="current_devrank_repos", **kwargs)
+        )
+
+        # Below is the table that is used to save on calculation costs of user degrees
+        # in Explain-my-DevRank queries
+        update_dates >> run_sql_update(
+            dataset="_internal",
+            query_name="current_devrank_repos",
+            config=config,
+            trigger_rule=TR_ALL_SUCCESS,
+        )  # NB: depends on devrank.dates and _internal.devrank_authorship_by_repo
+
+        task_groups[taskg.group_id] = taskg
+
+    with TaskGroup(group_id="update_bonuses") as taskg:
+        kwargs = {
+            "config": config,
+            "trigger_rule": TR_ALL_SUCCESS,
         }
 
         # pylint: disable=expression-not-assigned
         (
-            run_sql_insert(query_name="detail_devrank_repos", **kwargs)
-            >> run_sql_insert(query_name="detail_devrank_users", **kwargs)
-            >> run_sql_insert(query_name="dates", **kwargs)
-            >> run_sql_update(query_name="current_devrank_repos", **kwargs)
-            >> run_sql_update(query_name="current_devrank_users", **kwargs)
+            run_sql_insert(dataset="_internal", query_name="prs_scanned_for_devrank", **kwargs)
+            >> run_sql_insert(dataset="devrank", query_name="pr_bonuses", **kwargs)
         )
         task_groups[taskg.group_id] = taskg
 
@@ -102,13 +159,34 @@ with airflow.DAG(
         )
         task_groups[taskg.group_id] = taskg
 
+    select_branch = BranchPythonOperator(
+        task_id="select_branch_for_update",
+        python_callable=get_branch_from_conf,
+    )
+
+    devrank_dummy = DummyOperator(task_id="devrank_branch_entrypoint")
+    bonuses_dummy = DummyOperator(task_id="bonuses_branch_entrypoint")
+
     # TASK SCHEDULE GRAPH
     # --------------------
 
     # pylint: disable=expression-not-assigned
+    get_daily_flag_from_conf() >> select_branch >> [devrank_dummy, bonuses_dummy]
+
+    # pylint: disable=pointless-statement
+    devrank_dummy >> task_groups["run_devrank"]
+
+    # pylint: disable=pointless-statement
+    bonuses_dummy >> task_groups["update_bonuses"]
+
+    # pylint: disable=expression-not-assigned
+    # Common to both branches
     (
-        run_sub_dag(config["dag_name_devrank"])
-        >> task_groups["update_detail_current_tables"]
+        [
+            task_groups["run_devrank"],
+            task_groups["update_bonuses"],
+        ]
+        >> run_sql_update(dataset="devrank", query_name="current_devrank_users", config=config)
         >> task_groups["update_serving_prod"]
         >> task_groups["update_notifications"]
     )
