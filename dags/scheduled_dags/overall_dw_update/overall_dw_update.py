@@ -93,7 +93,9 @@ with airflow.DAG(
     run_dag_gql_user = run_sub_dag(config["dag_name_gql_user_emails"])
     run_dag_topics = run_sub_dag(config["dag_name_topic_inference"])
     run_dag_i12_lang_id = run_sub_dag(config["dag_name_i12_lang_id"])
-    run_dag_devrank_dw_update = run_sub_dag(config["dag_name_devrank_dw_update"], sync=False)
+    run_dag_devrank_dw_update = run_sub_dag(
+        config["dag_name_devrank_bonuses"], conf={"is_daily": False}, sync=False
+    )
 
     internal_config = {"dataset": "_internal", "config": config}
     detail_config = {"dataset": "detail", "config": config}

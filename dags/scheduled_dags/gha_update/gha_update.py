@@ -207,7 +207,10 @@ with airflow.DAG(
         >> get_values_from_conf()
         >> task_groups["detail_dataset"]
         >> task_groups["current_dataset"]
-        >> run_sub_dag(config["dag_name_i12_lang_id"])
+        >> [
+            run_sub_dag(config["dag_name_i12_lang_id"]),
+            run_sub_dag(config["dag_name_devrank_bonuses"], conf={"is_daily": True}, sync=False),
+        ]
         >> task_groups["serving_prod_dataset"]
         >> task_groups["misc_dataset"]
         >> [
