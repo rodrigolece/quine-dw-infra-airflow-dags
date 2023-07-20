@@ -44,14 +44,23 @@ with airflow.DAG(
             "config": config,
         }
 
+        update_dates = run_sql_insert(query_name="dates", **kwargs)
+
         # pylint: disable=expression-not-assigned
         (
             run_sql_insert(query_name="detail_devrank_repos", **kwargs)
             >> run_sql_insert(query_name="detail_devrank_users", **kwargs)
-            >> run_sql_insert(query_name="dates", **kwargs)
+            >> update_dates
             >> run_sql_update(query_name="current_devrank_repos", **kwargs)
             >> run_sql_update(query_name="current_devrank_users", **kwargs)
         )
+
+        # Below is the table that is used to save on calculation costs of user degrees
+        # in Explain-my-DevRank queries
+        update_dates >> run_sql_update(
+            dataset="_internal", query_name="devrank_current_stars_by_lang", config=config
+        )  # NB: depends on devrank.dates and _internal.devrank_authorship_by_repo
+
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="update_serving_prod") as taskg:
