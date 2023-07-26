@@ -91,7 +91,7 @@ with airflow.DAG(
         # in Explain-my-DevRank queries
         update_dates >> run_sql_update(
             dataset="_internal",
-            query_name="current_devrank_repos",
+            query_name="devrank_current_stars_by_lang",
             config=config,
             trigger_rule=TR_ALL_SUCCESS,
         )  # NB: depends on devrank.dates and _internal.devrank_authorship_by_repo
