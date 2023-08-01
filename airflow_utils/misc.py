@@ -94,7 +94,7 @@ def run_sub_dag(
     trigger_dag_id: str,
     sync: bool = True,
     poke_interval: int = 300,
-    retries: int = 1,
+    retries: int = 0,
     trigger_rule: TriggerRule = TR_NONE_FAILED,
     **kwargs,
 ):
@@ -110,7 +110,7 @@ def run_sub_dag(
     poke_interval: int
         How often to check if the sub DAG has completed
     retries: int
-        Highly recommended this is left at the default value (1). Trying to run a sub DAG multiple
+        Highly recommended this is left at the default value (0). Trying to run a sub DAG multiple
         times can cause problems
     """
     return TriggerDagRunOperator(
