@@ -167,6 +167,9 @@ with airflow.DAG(
     devrank_dummy = DummyOperator(task_id="devrank_branch_entrypoint")
     bonuses_dummy = DummyOperator(task_id="bonuses_branch_entrypoint")
 
+    # The flag is also passed as a BQ argument to the devrank.current_devrank_users update
+    UPDATE_USERS_IS_DAILY = "{{ task_instance.xcom_pull(task_ids='xcom_daily_flag_from_conf') }}"
+
     # TASK SCHEDULE GRAPH
     # --------------------
 
@@ -186,7 +189,12 @@ with airflow.DAG(
             task_groups["run_devrank"],
             task_groups["update_bonuses"],
         ]
-        >> run_sql_update(dataset="devrank", query_name="current_devrank_users", config=config)
+        >> run_sql_update(
+            dataset="devrank",
+            query_name="current_devrank_users",
+            config=config,
+            is_daily=UPDATE_USERS_IS_DAILY,
+        )
         >> task_groups["update_serving_prod"]
         >> task_groups["update_notifications"]
     )
