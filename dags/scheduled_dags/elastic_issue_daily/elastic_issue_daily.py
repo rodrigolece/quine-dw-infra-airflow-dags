@@ -157,7 +157,6 @@ with airflow.DAG(
         "email": alert_email_recipients,
     },
 ) as dag:
-
     # [5a. Rewrite the issues dump to include embeddings from this table, like repo ES]
     # 5b. Run the query to create the insert, update, delete tables
     # 6. continue with standard path below including exports etc.
@@ -176,10 +175,9 @@ with airflow.DAG(
             trigger_dag_id=config["dag_name_issue_dumptruck"],
             wait_for_completion=True,
             poke_interval=60 * 5,
-            retries=1,
             conf={
                 "dumptruck_from_dataset": "temp",
-                    "dumptruck_from_table": "es_index_issue_dump_for_inference",
+                "dumptruck_from_table": "es_index_issue_dump_for_inference",
             },
         )
         # --- Subtask complete: load data to BQ and insert into `scraper.github_issue_embeddings`

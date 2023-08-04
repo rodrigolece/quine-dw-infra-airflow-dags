@@ -72,14 +72,12 @@ with airflow.DAG(
         trigger_dag_id=config["dag_name_gql_user_emails"],
         wait_for_completion=True,
         poke_interval=60 * 5,
-        retries=1,
     )
     run_dag_topics = trigger_dagrun.TriggerDagRunOperator(
         task_id=config["dag_name_topic_inference"],
         trigger_dag_id=config["dag_name_topic_inference"],
         wait_for_completion=True,
         poke_interval=60 * 5,
-        retries=1,
     )
 
     task_groups = {}
