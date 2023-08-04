@@ -34,16 +34,14 @@ with airflow.DAG(
         "trigger_rule": "none_failed",
         "email_on_retry": False,
         "email_on_failure": True,
-        "email": alert_email_recipients
+        "email": alert_email_recipients,
     },
 ) as dag:
-
     run_dag_issue_nodes = trigger_dagrun.TriggerDagRunOperator(
         task_id=config["dag_name_gql_issue_node_ids"],
         trigger_dag_id=config["dag_name_gql_issue_node_ids"],
         wait_for_completion=True,
         poke_interval=60 * 5,
-        retries=1,
     )
 
     run_dag_issue_metadata = trigger_dagrun.TriggerDagRunOperator(
@@ -51,7 +49,6 @@ with airflow.DAG(
         trigger_dag_id=config["dag_name_gql_issue_metadata"],
         wait_for_completion=True,
         poke_interval=60 * 5,
-        retries=1,
     )
 
     run_dag_pr_metadata = trigger_dagrun.TriggerDagRunOperator(
@@ -59,7 +56,6 @@ with airflow.DAG(
         trigger_dag_id=config["dag_name_gql_pr_metadata"],
         wait_for_completion=True,
         poke_interval=60 * 5,
-        retries=1,
     )
 
     run_dag_issue_nodes >> (run_dag_issue_metadata, run_dag_pr_metadata)

@@ -94,7 +94,6 @@ with airflow.DAG(
         trigger_dag_id=config["dag_name_pr_dumptruck"],
         wait_for_completion=True,
         poke_interval=60 * 5,
-        retries=1,
         conf={
             "dumptruck_from_dataset": "temp",
             "dumptruck_from_table": "quine_users_new_text_for_pr_inference",
