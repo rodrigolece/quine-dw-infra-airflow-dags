@@ -6,6 +6,7 @@ import airflow
 from airflow.decorators import task
 from airflow.operators import trigger_dagrun
 from airflow.utils.task_group import TaskGroup
+from airflow_utils.misc import run_sub_dag
 
 from airflow_utils.bq_utils import (
     load_gcs_to_bq,
@@ -67,36 +68,21 @@ with airflow.DAG(
         "email": alert_email_recipients,
     },
 ) as dag:
-    run_dag_gql_user = trigger_dagrun.TriggerDagRunOperator(
-        task_id=config["dag_name_gql_user_emails"],
-        trigger_dag_id=config["dag_name_gql_user_emails"],
-        wait_for_completion=True,
-        poke_interval=60 * 5,
-    )
-    run_dag_topics = trigger_dagrun.TriggerDagRunOperator(
-        task_id=config["dag_name_topic_inference"],
-        trigger_dag_id=config["dag_name_topic_inference"],
-        wait_for_completion=True,
-        poke_interval=60 * 5,
-    )
+    run_dag_gql_user = run_sub_dag(config["dag_name_gql_user_emails"])
+    run_dag_topics = run_sub_dag(config["dag_name_topic_inference"])
 
     task_groups = {}
     with TaskGroup(group_id="recles") as taskg:
-        run_dag_recles = trigger_dagrun.TriggerDagRunOperator(
-            task_id=config["dag_name_recles"],
-            trigger_dag_id=config["dag_name_recles"],
-            trigger_run_id="{{ task_instance.xcom_pull(task_ids='recles.recles_run_id') }}",
-            wait_for_completion=True,
-            poke_interval=60 * 5,
-        )
-
         # pylint: disable=expression-not-assigned
         (
             get_recles_run_id()
             >> run_sql_delete_internal("source_recles", not_found_ok=True, config=config)
             # >> run_sql_update("current", "monitoring_github_commits", config=config)
             >> run_sql_update("_internal", "source_recles_backfill", config=config)
-            >> run_dag_recles
+            >> run_sub_dag(
+                config["dag_name_recles"],
+                trigger_run_id="{{ task_instance.xcom_pull(task_ids='recles.recles_run_id') }}",
+            )
         )
         task_groups[taskg.group_id] = taskg
 
