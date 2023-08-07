@@ -11,7 +11,7 @@ from airflow.utils.task_group import TaskGroup
 from airflow_utils import bq_utils
 from airflow_utils.bash_http_operator import BashHttpOperator
 from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.misc import CR_PSK
+from airflow_utils.misc import CR_PSK, run_sub_dag
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
@@ -70,18 +70,9 @@ with airflow.DAG(
         "trigger_rule": "none_failed",
         "email_on_retry": False,
         "email_on_failure": True,
-        "email": alert_email_recipients
+        "email": alert_email_recipients,
     },
 ) as dag:
-
-    run_dag_gql_user = trigger_dagrun.TriggerDagRunOperator(
-        task_id=config["dag_name_gql_user_emails"],
-        trigger_dag_id=config["dag_name_gql_user_emails"],
-        wait_for_completion=True,
-        poke_interval=60 * 5,
-        retries=0,
-    )
-
     task_groups = {}
     with TaskGroup(group_id="commits_load") as taskg:
         (
@@ -143,7 +134,7 @@ with airflow.DAG(
     (
         get_recles_run_id()
         >> task_groups["commits_load"]
-        >> run_dag_gql_user
+        >> run_sub_dag(config["dag_name_gql_user_emails"])
         >> task_groups["commits_post_proc"]
         # >> task_groups["bq_final"]
     )

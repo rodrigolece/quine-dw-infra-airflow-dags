@@ -1,10 +1,10 @@
 import datetime
 
 import airflow
-from airflow.operators import trigger_dagrun
 
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.skip_utils import skip_if_specified
+from airflow_utils.misc import run_sub_dag
 
 # from airflow_utils.misc import CR_PSK, make_sleep_task
 
@@ -37,25 +37,8 @@ with airflow.DAG(
         "email": alert_email_recipients,
     },
 ) as dag:
-    run_dag_issue_nodes = trigger_dagrun.TriggerDagRunOperator(
-        task_id=config["dag_name_gql_issue_node_ids"],
-        trigger_dag_id=config["dag_name_gql_issue_node_ids"],
-        wait_for_completion=True,
-        poke_interval=60 * 5,
-    )
-
-    run_dag_issue_metadata = trigger_dagrun.TriggerDagRunOperator(
-        task_id=config["dag_name_gql_issue_metadata"],
-        trigger_dag_id=config["dag_name_gql_issue_metadata"],
-        wait_for_completion=True,
-        poke_interval=60 * 5,
-    )
-
-    run_dag_pr_metadata = trigger_dagrun.TriggerDagRunOperator(
-        task_id=config["dag_name_gql_pr_metadata"],
-        trigger_dag_id=config["dag_name_gql_pr_metadata"],
-        wait_for_completion=True,
-        poke_interval=60 * 5,
-    )
+    run_dag_issue_nodes = run_sub_dag(config["dag_name_gql_issue_node_ids"])
+    run_dag_issue_metadata = run_sub_dag(config["dag_name_gql_issue_metadata"])
+    run_dag_pr_metadata = run_sub_dag(config["dag_name_gql_pr_metadata"])
 
     run_dag_issue_nodes >> (run_dag_issue_metadata, run_dag_pr_metadata)

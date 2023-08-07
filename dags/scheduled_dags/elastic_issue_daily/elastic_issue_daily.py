@@ -24,7 +24,7 @@ from airflow_utils.gcp_admin_utils import (
     populate_queue_generic,
     resize_pool,
 )
-from airflow_utils.misc import CR_PSK, make_sleep_task, run_gh_workflow
+from airflow_utils.misc import CR_PSK, make_sleep_task, run_gh_workflow, run_sub_dag
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
@@ -170,11 +170,8 @@ with airflow.DAG(
             reingestion="{{ var.value.elastic_issue_reingestion }}",
         )
         # --- Subtask: Dumptruck
-        >> trigger_dagrun.TriggerDagRunOperator(
-            task_id=config["dag_name_issue_dumptruck"],
-            trigger_dag_id=config["dag_name_issue_dumptruck"],
-            wait_for_completion=True,
-            poke_interval=60 * 5,
+        >> run_sub_dag(
+            config["dag_name_issue_dumptruck"],
             conf={
                 "dumptruck_from_dataset": "temp",
                 "dumptruck_from_table": "es_index_issue_dump_for_inference",

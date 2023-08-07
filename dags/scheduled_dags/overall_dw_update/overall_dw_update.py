@@ -104,20 +104,15 @@ with airflow.DAG(
 
     task_groups = {}
     with TaskGroup(group_id="recles") as taskg:
-        run_dag_recles = trigger_dagrun.TriggerDagRunOperator(
-            task_id=config["dag_name_recles"],
-            trigger_dag_id=config["dag_name_recles"],
-            trigger_run_id="{{ task_instance.xcom_pull(task_ids='recles.recles_run_id') }}",
-            wait_for_completion=True,
-            poke_interval=60 * 5,
-        )
-
         (
             get_recles_run_id()
             >> run_sql_delete_internal(table_name="source_recles", not_found_ok=True, config=config)
             >> run_sql_update(query_name="monitoring_github_commits", **current_config)
             >> run_sql_update(query_name="source_recles", **internal_config)
-            >> run_dag_recles
+            >> run_sub_dag(
+                config["dag_name_recles"],
+                trigger_run_id="{{ task_instance.xcom_pull(task_ids='recles.recles_run_id') }}",
+            )
         )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
