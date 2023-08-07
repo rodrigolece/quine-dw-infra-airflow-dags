@@ -15,6 +15,7 @@ from airflow_utils.bq_utils import (
 )
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.skip_utils import skip_if_specified
+from airflow_utils.misc import run_sub_dag
 
 config = get_dag_config(__file__)
 get_table_num_rows_wcfg = partial(get_table_num_rows, config=config)
@@ -89,25 +90,20 @@ with airflow.DAG(
         python_callable=continue_if_nrows_not_empty(data_new_quine_users_pr_dump_nrows),
     )
 
-    run_pr_dumptruck = trigger_dagrun.TriggerDagRunOperator(
-        task_id=config["dag_name_pr_dumptruck"],
-        trigger_dag_id=config["dag_name_pr_dumptruck"],
-        wait_for_completion=True,
-        poke_interval=60 * 5,
-        conf={
-            "dumptruck_from_dataset": "temp",
-            "dumptruck_from_table": "quine_users_new_text_for_pr_inference",
-            "gcs_prefix": GCS_PREFIX,
-        },
-    )
-
     (
         run_sql_update_wcfg("_internal", "quine_users_new_text_for_pr_inference")
         >> get_table_num_rows_wcfg(
             dataset="temp", table_name="quine_users_new_text_for_pr_inference"
         )
         >> skip_if_no_new_prs
-        >> run_pr_dumptruck
+        >> run_sub_dag(
+            config["dag_name_pr_dumptruck"],
+            conf={
+                "dumptruck_from_dataset": "temp",
+                "dumptruck_from_table": "quine_users_new_text_for_pr_inference",
+                "gcs_prefix": GCS_PREFIX,
+            },
+        )
         >> load_gcs_to_bq_wcfg(
             BUCKET_PRS,
             PRS_EMB_BUCKETPATH,
