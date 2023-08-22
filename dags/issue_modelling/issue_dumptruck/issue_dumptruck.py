@@ -194,6 +194,12 @@ with airflow.DAG(
             empty_for=4,
             task_id="await_topic_queue_finish",
         )
+        >> await_queue_exhaustion_wcfg(
+            subscription_id=config["queue_openai_sub_id"],
+            poke_interval=5,
+            empty_for=4,
+            task_id="await_openai_queue_finish",
+        )
         >> delete_replicaset_wcfg(
             "issue_dumptruck",
             endpoint="/issue-dumptruck-replicaset/delete",
