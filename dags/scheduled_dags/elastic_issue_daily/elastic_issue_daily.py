@@ -76,8 +76,10 @@ PROC_BUCKET_NO_EXT = partial(
     (GS_BUCKET_PATH + PROCESSED_BUCKETPATH_URI_FMTSTR).format, date=CUR_YYYY_MM_DD
 )
 TBL_INTERNAL_GCS_UPLOAD = config["tbl_embeddings_ingestion"]
+TBL_INTERNAL_GCS_UPLOAD_OPENAI = config["tbl_eopnai_ingestion"]
 BUCKET_ISSUES = config["bucket_issues"]
 ISSUES_EMB_BUCKETPATH = f"issues_bq_dump/embeddings/{CUR_YYYY_MM_DD}"
+ISSUES_OPENAI_BUCKETPATH = f"{ISSUES_EMB_BUCKETPATH}_openai"
 
 # Input variables (but fixed while schema is fixed)
 REPO_FIELDS_INT = ["repo_id", "issue_number", "num_comments"]
@@ -157,12 +159,11 @@ with airflow.DAG(
         "email": alert_email_recipients,
     },
 ) as dag:
-
     # [5a. Rewrite the issues dump to include embeddings from this table, like repo ES]
     # 5b. Run the query to create the insert, update, delete tables
     # 6. continue with standard path below including exports etc.
     # TASK SCHEDULE GRAPH
-    (
+    (  # type: ignore
         read_reingestion_status_from_conf()
         >> make_sleep_task(60, doc_md="wait for user to check reingestion status is correct.")
         >> run_sql_update_wcfg(
@@ -179,7 +180,7 @@ with airflow.DAG(
             retries=1,
             conf={
                 "dumptruck_from_dataset": "temp",
-                    "dumptruck_from_table": "es_index_issue_dump_for_inference",
+                "dumptruck_from_table": "es_index_issue_dump_for_inference",
             },
         )
         # --- Subtask complete: load data to BQ and insert into `scraper.github_issue_embeddings`
@@ -189,7 +190,14 @@ with airflow.DAG(
             f"_internal.{TBL_INTERNAL_GCS_UPLOAD}",
             doc_md_addl="Load issue dumptruck Data",
         )
+        >> load_gcs_to_bq_wcfg(
+            BUCKET_ISSUES,
+            ISSUES_OPENAI_BUCKETPATH,
+            f"_internal.{TBL_INTERNAL_GCS_UPLOAD_OPENAI}",
+            doc_md_addl="Load issue openai Data",
+        )
         >> run_sql_insert_wcfg("scraper", "github_issue_embeddings")
+        >> run_sql_insert_wcfg("scraper", "github_issue_embeddings_openai")
         # ---
         # --- set up GCS dumps and --> queue, for ES transform pods to process
         # ---
