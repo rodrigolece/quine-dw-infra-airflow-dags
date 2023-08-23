@@ -76,10 +76,8 @@ PROC_BUCKET_NO_EXT = partial(
     (GS_BUCKET_PATH + PROCESSED_BUCKETPATH_URI_FMTSTR).format, date=CUR_YYYY_MM_DD
 )
 TBL_INTERNAL_GCS_UPLOAD = config["tbl_embeddings_ingestion"]
-TBL_INTERNAL_GCS_UPLOAD_OPENAI = config["tbl_eopnai_ingestion"]
 BUCKET_ISSUES = config["bucket_issues"]
 ISSUES_EMB_BUCKETPATH = f"issues_bq_dump/embeddings/{CUR_YYYY_MM_DD}"
-ISSUES_OPENAI_BUCKETPATH = f"{ISSUES_EMB_BUCKETPATH}_openai"
 
 # Input variables (but fixed while schema is fixed)
 REPO_FIELDS_INT = ["repo_id", "issue_number", "num_comments"]
@@ -185,13 +183,7 @@ with airflow.DAG(
             ISSUES_EMB_BUCKETPATH,
             f"_internal.{TBL_INTERNAL_GCS_UPLOAD}",
             doc_md_addl="Load issue dumptruck Data",
-        )
-        >> load_gcs_to_bq_wcfg(
-            BUCKET_ISSUES,
-            ISSUES_OPENAI_BUCKETPATH,
-            f"_internal.{TBL_INTERNAL_GCS_UPLOAD_OPENAI}",
-            doc_md_addl="Load issue openai Data",
-        )
+        )  # loads both IssueTron and OpenAI embeddings (n.b. bucket "directories" = only prefixes)
         >> run_sql_insert_wcfg("scraper", "github_issue_embeddings")
         >> run_sql_insert_wcfg("scraper", "github_issue_embeddings_openai")
         # ---
