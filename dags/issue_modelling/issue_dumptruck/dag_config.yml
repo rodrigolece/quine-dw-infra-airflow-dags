@@ -20,6 +20,7 @@ envs:
     queue_bucket_source: "env-dev-issues-data"
     queue_sub_id: "env-dev-issue-model-dumptruck-sub"
     queue_topic_id: "env-dev-issue-model-dumptruck"
+    queue_openai_sub_id: "env-dev-issue-openai-sub"
     node_pool: "env-dev-pool-issue-model-dumptruck"
     pods_image_version: "latest"
     alert_emails_csv: alex@quine.sh
@@ -34,6 +35,7 @@ envs:
     cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"
     queue_bucket_source: "issues-data"
     queue_sub_id: "env-prod-issue-model-dumptruck-sub"
+    queue_openai_sub_id: "env-prod-issue-openai-sub"
     queue_topic_id: "env-prod-issue-model-dumptruck"
     node_pool: "env-prod-pool-issue-model-dumptruck"
     pods_image_version: "latest"

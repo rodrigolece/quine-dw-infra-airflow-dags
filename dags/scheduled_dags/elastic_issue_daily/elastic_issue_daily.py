@@ -161,7 +161,7 @@ with airflow.DAG(
     # 5b. Run the query to create the insert, update, delete tables
     # 6. continue with standard path below including exports etc.
     # TASK SCHEDULE GRAPH
-    (
+    (  # type: ignore
         read_reingestion_status_from_conf()
         >> make_sleep_task(60, doc_md="wait for user to check reingestion status is correct.")
         >> run_sql_update_wcfg(
@@ -183,8 +183,9 @@ with airflow.DAG(
             ISSUES_EMB_BUCKETPATH,
             f"_internal.{TBL_INTERNAL_GCS_UPLOAD}",
             doc_md_addl="Load issue dumptruck Data",
-        )
+        )  # loads both IssueTron and OpenAI embeddings (n.b. bucket "directories" = only prefixes)
         >> run_sql_insert_wcfg("scraper", "github_issue_embeddings")
+        >> run_sql_insert_wcfg("scraper", "github_issue_embeddings_openai")
         # ---
         # --- set up GCS dumps and --> queue, for ES transform pods to process
         # ---
