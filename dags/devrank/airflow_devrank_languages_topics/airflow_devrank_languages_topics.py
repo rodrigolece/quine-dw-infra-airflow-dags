@@ -63,7 +63,11 @@ with airflow.DAG(
     TOPIC_ID = config["queue_topic_id"]
     # NB: lang-topics (lang in singular) is not a mistake, there are inconsistent names throughout
 
+    # XCOM
+    CURRENT_DATE = "{{task_instance.xcom_pull(task_ids='get_variable_values')}}"
+
     # LARGER TASK SPECS
+
     populate_queue_first_pass = populate_queue_generic(
         TOPIC_ID,
         endpoint=f"/populate-queue-from-table/devrank-lang-topics/{TOPIC_ID}",
@@ -103,6 +107,13 @@ with airflow.DAG(
         config=config,
     )
 
+    update_authorship = run_sql_update(
+        dataset="_internal",
+        query_name="devrank_authorship_by_repo",
+        config=config,
+        network_date=CURRENT_DATE,
+    )
+
     with TaskGroup(group_id="semi_long_running_sql_tasks") as taskg:
         # pylint: disable=expression-not-assigned
         (
@@ -110,7 +121,7 @@ with airflow.DAG(
                 dataset="_internal",
                 query_name="devrank_repo_lang_sizes",
                 config=config,
-                network_date="{{task_instance.xcom_pull(task_ids='get_variable_values')}}",
+                network_date=CURRENT_DATE,
             )
             >> run_sql_update(dataset="devrank", query_name=SOURCE_TABLE_FIRST_PASS, config=config)
             >> run_sql_update(dataset="devrank", query_name=SOURCE_TABLE_SECOND_PASS, config=config)
@@ -131,9 +142,7 @@ with airflow.DAG(
         # Resize pool and do the long running operations
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> [
-            run_sql_update(
-                dataset="_internal", query_name="devrank_authorship_by_repo", config=config
-            ),
+            update_authorship,
             task_groups["semi_long_running_sql_tasks"],
         ]
         >> create_rs
