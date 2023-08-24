@@ -1,6 +1,8 @@
 import datetime
 
 import airflow
+from airflow.decorators import task
+from airflow.utils.task_group import TaskGroup
 
 from airflow_utils.bq_utils import run_sql_delete_internal, run_sql_insert, run_sql_update
 from airflow_utils.dag_configs import get_dag_config
@@ -28,6 +30,13 @@ NODES_NUMBER = 3
 PODS_NUMBER = 3
 
 
+@task(task_id="get_variable_values")
+def get_current_date():
+    # kwargs["task_instance"].xcom_push(key="current_date", value=c_date)
+    # if a task returns a value that value is automatically pushed
+    return datetime.date.today().strftime("%Y-%m-%d")
+
+
 with airflow.DAG(
     config["dag_name"],
     "catchup=False",
@@ -46,13 +55,15 @@ with airflow.DAG(
         "email": alert_email_recipients,
     },
 ) as dag:
-    # LARGER TASK SPECS
+    task_groups = {}
+
     RS_NAME = "devrank_language_topics"
     SOURCE_TABLE_FIRST_PASS = "source_pagination_github"
     SOURCE_TABLE_SECOND_PASS = "source_pagination_langs_topics"
     TOPIC_ID = config["queue_topic_id"]
-    # NB: the topic name lang-topics (lang is singular) is not a mistake, there are inconsistent names throughout
+    # NB: lang-topics (lang in singular) is not a mistake, there are inconsistent names throughout
 
+    # LARGER TASK SPECS
     populate_queue_first_pass = populate_queue_generic(
         TOPIC_ID,
         endpoint=f"/populate-queue-from-table/devrank-lang-topics/{TOPIC_ID}",
@@ -92,22 +103,42 @@ with airflow.DAG(
         config=config,
     )
 
+    with TaskGroup(group_id="semi_long_running_sql_tasks") as taskg:
+        # pylint: disable=expression-not-assigned
+        (
+            run_sql_update(
+                dataset="_internal",
+                query_name="devrank_repo_lang_sizes",
+                config=config,
+                network_date="{{task_instance.xcom_pull(task_ids='get_variable_values')}}",
+            )
+            >> run_sql_update(dataset="devrank", query_name=SOURCE_TABLE_FIRST_PASS, config=config)
+            >> run_sql_update(dataset="devrank", query_name=SOURCE_TABLE_SECOND_PASS, config=config)
+        )
+    task_groups[taskg.group_id] = taskg
+
+    # TASK SCHEDULE GRAPH
+    # --------------------
+
     # pylint: disable=expression-not-assigned
     (
-        purge_queue_for_job(job_type=RS_NAME, config=config)
-        >> run_sql_update(
-            dataset="_internal", query_name="devrank_authorship_by_repo", config=config
-        )
+        get_current_date()
+        # Cleaning
+        >> purge_queue_for_job(job_type=RS_NAME, config=config)  # can take a while
         >> run_sql_delete_internal(
             table_name="devrank_results_staging_ready", not_found_ok=True, config=config
         )
+        # Resize pool and do the long running operations
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
-        >> make_sleep_task(num_seconds=30)
+        >> [
+            run_sql_update(
+                dataset="_internal", query_name="devrank_authorship_by_repo", config=config
+            ),
+            task_groups["semi_long_running_sql_tasks"],
+        ]
         >> create_rs
-        >> run_sql_update(dataset="devrank", query_name=SOURCE_TABLE_FIRST_PASS, config=config)
         >> populate_queue_first_pass
         >> make_sleep_task(num_seconds=30)
-        >> run_sql_update(dataset="devrank", query_name=SOURCE_TABLE_SECOND_PASS, config=config)
         >> populate_queue_second_pass
         >> make_sleep_task(
             num_seconds=300
@@ -115,6 +146,8 @@ with airflow.DAG(
         >> await_queue
         >> delete_rs
         >> resize_pool("down", config["node_pool"], to_size=0, config=config)
-        >> run_sql_insert(dataset="devrank", query_name="postprocess_results", config=config)
-        >> run_sql_insert(dataset="devrank", query_name="authorship_by_repo", config=config)
+        >> [
+            run_sql_insert(dataset="devrank", query_name="postprocess_results", config=config),
+            run_sql_insert(dataset="devrank", query_name="authorship_by_repo", config=config),
+        ]
     )
