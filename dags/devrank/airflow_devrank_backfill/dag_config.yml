@@ -15,7 +15,7 @@ envs:
     cloudrun_dw_admin_token_key_name: env_dev_dw_admin_token
     cloudrun_dw_sql_token_key_name: env_dev_dw_sql_admin_token
     node_pool: env-dev-pool-devrank-ssd-large
-    pods_image_version: latest
+    pods_image_version: backfill
     queue_sub_id: env-dev-devrank-lang-topics-sub
     queue_topic_id: env-dev-devrank-lang-topics
     alert_emails_csv: rodrigolece@quine.sh
@@ -27,7 +27,7 @@ envs:
     cloudrun_dw_admin_token_key_name: env_prod_dw_admin_token
     cloudrun_dw_sql_token_key_name: env_prod_dw_sql_admin_token
     node_pool: env-prod-pool-devrank-ssd-large
-    pods_image_version: latest
+    pods_image_version: backfill
     queue_sub_id: env-prod-devrank-lang-topics-sub
     queue_topic_id: env-prod-devrank-lang-topics
     alert_emails_csv: tudor@quine.sh,alex@quine.sh,rodrigolece@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
