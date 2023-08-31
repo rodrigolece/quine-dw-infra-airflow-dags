@@ -2,7 +2,7 @@ import datetime
 
 import airflow
 
-from airflow_utils.bq_utils import run_sql_delete_internal, run_sql_insert  # run_sql_update
+# from airflow_utils.bq_utils import run_sql_delete_internal, run_sql_insert, run_sql_update
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import (
     await_queue_exhaustion,
@@ -25,8 +25,8 @@ RETRY_DELAY = datetime.timedelta(minutes=10)
 SKIPPED_AS_SUCCESS = False  # Not used
 
 
-NODES_NUMBER = 12
-PODS_NUMBER = 12
+NODES_NUMBER = 6
+PODS_NUMBER = 6
 
 
 with airflow.DAG(
@@ -86,19 +86,19 @@ with airflow.DAG(
     # pylint: disable=expression-not-assigned
     (
         purge_queue_for_job(job_type=RS_NAME, config=config)
-        >> run_sql_delete_internal(
-            table_name="devrank_results_staging_ready", not_found_ok=True, config=config
-        )
+        # >> run_sql_delete_internal(
+        #     table_name="devrank_results_staging_ready", not_found_ok=True, config=config
+        # )
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
-        >> make_sleep_task(num_seconds=60)
+        >> populate_queue
+        >> make_sleep_task(num_seconds=30)
         >> create_rs
         # >> run_sql_update(dataset="devrank", query_name=SOURCE_TABLE, config=config)
-        >> populate_queue
         >> make_sleep_task(
             num_seconds=300
         )  # can take a few minutes for the monitoring service to notice messages
         >> await_queue
         >> delete_rs
         >> resize_pool("down", config["node_pool"], to_size=0, config=config)
-        >> run_sql_insert(dataset="devrank", query_name="postprocess_results", config=config)
+        # >> run_sql_insert(dataset="devrank", query_name="postprocess_results", config=config)
     )
