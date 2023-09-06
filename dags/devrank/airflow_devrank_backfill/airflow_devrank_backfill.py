@@ -48,7 +48,7 @@ with airflow.DAG(
     },
 ) as dag:
     # LARGER TASK SPECS
-    RS_NAME = "devrank_language_topics"
+    RS_NAME = "devrank_backfill"
     SOURCE_TABLE = "source_pagination_backfill"
     TOPIC_ID = config["queue_topic_id"]
     # NB: the topic name lang-topics (lang is singular) is not a mistake, there are inconsistent names throughout
