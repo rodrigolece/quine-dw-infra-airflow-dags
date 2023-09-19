@@ -11,9 +11,12 @@ from airflow.operators import bash
 from airflow.utils.dates import days_ago
 from airflow_utils.dag_configs import get_dag_config
 from airflow.models import Variable
-from airflow.hooks.base_hook import BaseHook
+from airflow.hooks.base_hook import BaseHook  # type: ignore
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("Unable to load config for %s", __file__)
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 
 with models.DAG(
@@ -25,10 +28,9 @@ with models.DAG(
     default_args={
         "email_on_retry": False,
         "email_on_failure": True,
-        "email": alert_email_recipients
-    }
+        "email": alert_email_recipients,
+    },
 ) as dag:
-
     task_dw_admin_token = bash.BashOperator(
         task_id="get_gcloudrun_dw_admin_token",
         doc_md="Get an auth token for GCP Cloud Run (dw-kube-administrator)",
@@ -48,4 +50,4 @@ with models.DAG(
         Variable.set(config["cloudrun_dw_admin_token_key_name"], dw_admin_token)
         Variable.set(config["cloudrun_dw_sql_token_key_name"], dw_sql_token)
 
-    task_dw_admin_token >> task_dw_sql_token >> store_tokens()
+    task_dw_admin_token >> task_dw_sql_token >> store_tokens()  # type: ignore
