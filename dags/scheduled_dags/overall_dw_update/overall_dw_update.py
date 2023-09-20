@@ -5,9 +5,9 @@ import string
 
 import airflow
 from airflow.decorators import task
-from airflow.operators import trigger_dagrun
 from airflow.utils.task_group import TaskGroup
-
+from airflow.models import Variable
+from airflow.sensors.base import PokeReturnValue
 from airflow_utils.bq_utils import (
     load_gcs_to_bq,
     run_sql_delete_internal,
@@ -52,6 +52,19 @@ def get_recles_run_id(**context):
     return datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S-") + rand_str(3)
 
 
+@task.sensor(
+    poke_interval=300, timeout=3600 * 5, mode="reschedule", task_id="wait_for_partial_repo_metadata"
+)
+def wait_for_partial_repo_metadata() -> PokeReturnValue:
+    """Await the gql_repo_metadata subtask to complete the recent new/changed repo scrape."""
+    repo_m_queue_last_completed = Variable.get("var_repo_metadata_1_complete", "")
+    finish_date = datetime.datetime.fromisoformat(repo_m_queue_last_completed).strftime("%Y-%m-%d")
+    current_date = "{{ dag_run.get_task_instance('start').start_date | ds }}"
+    print(f"queue_finish_date: {finish_date}")
+    print(f"current_date: {current_date}")
+    return PokeReturnValue(is_done=(finish_date == current_date))
+
+
 # @task(task_id=f"recles_run_id")
 # def manual_run_id(specify_run_id: str):
 #     """This is a function to manually specify the run_id"""
@@ -89,7 +102,7 @@ with airflow.DAG(
     #     headers={"Authorization": f"Bearer {Variable.get(config['dcloudrun_w_admin_token_key_name'], None)}"},
     #     retries=0,
     # )
-    run_dag_gql_repo = run_sub_dag(config["dag_name_gql_repo_metadata"])
+    wait_for_repo_metadata = wait_for_partial_repo_metadata()
     run_dag_gql_user = run_sub_dag(config["dag_name_gql_user_emails"])
     run_dag_topics = run_sub_dag(config["dag_name_topic_inference"])
     run_dag_i12_lang_id = run_sub_dag(config["dag_name_i12_lang_id"])
@@ -103,6 +116,7 @@ with airflow.DAG(
     analytics_config = {"dataset": "serving_analytics", "config": config}
 
     task_groups = {}
+
     with TaskGroup(group_id="recles") as taskg:
         (
             get_recles_run_id()
@@ -194,12 +208,12 @@ with airflow.DAG(
     task_groups["recles"] >> task_groups["commits_load"] >> run_dag_gql_user  # type: ignore
 
     # When both RECLES AND GQL Repo Metadata are complete, run the topic inference and language inference
-    (run_dag_gql_repo, task_groups["recles"]) >> run_dag_topics  # type: ignore
-    (run_dag_gql_repo, task_groups["recles"]) >> run_dag_i12_lang_id  # type: ignore
+    (wait_for_repo_metadata, task_groups["recles"]) >> run_dag_topics  # type: ignore
+    (wait_for_repo_metadata, task_groups["recles"]) >> run_dag_i12_lang_id  # type: ignore
 
     # When both GQL repo metadata AND GQL user ids (+ hence RECLES) are complete, perform commit processing
     # and insert -> `detail`
-    (run_dag_gql_repo, run_dag_gql_user) >> task_groups["commits_post_proc"]  # type: ignore
+    (wait_for_repo_metadata, run_dag_gql_user) >> task_groups["commits_post_proc"]  # type: ignore
 
     # When both commits are fully processed/inserted and topics complete, finalise BQ table updates + serving_analytics
     (

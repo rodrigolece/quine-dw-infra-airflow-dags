@@ -16,7 +16,10 @@ from airflow_utils.misc import (
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("Unable to load config for %s", __file__)
 alert_email_recipients = config["alert_emails_csv"].split(",")
+
 # AIRFLOW SETUP
 OWNER = "ML team"
 RETRIES = 1
@@ -145,7 +148,7 @@ with airflow.DAG(
             >> run_sql_update(
                 query_name="github_repository_trending_repos", **make_kwargs("_internal")
             )
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="current_dataset") as taskg:
@@ -168,7 +171,7 @@ with airflow.DAG(
             >> run_sql_update(query_name="monitoring_github_issue_nodes", **kwargs)
             >> run_sql_update(query_name="monitoring_github_issues", **kwargs)
             >> run_sql_update(query_name="monitoring_github_prs", **kwargs)
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="serving_prod_dataset") as taskg:
@@ -187,7 +190,7 @@ with airflow.DAG(
             >> run_sql_update(query_name="github_repository", **kwargs)
             >> run_sql_update(query_name="github_repository_jsonify", **kwargs)
             >> run_sql_update(query_name="library_usage_quine_users", **kwargs)
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="misc_dataset") as taskg:
@@ -216,5 +219,6 @@ with airflow.DAG(
         >> [
             run_sub_dag(config["dag_name_serving_analytics"], sync=False),
             run_sub_dag(config["dag_name_user_issue_recommendations"], sync=False),
+            run_sub_dag(config["dag_name_gql_repo_metadata"], sync=False),
         ]
-    )
+    )  # type: ignore
