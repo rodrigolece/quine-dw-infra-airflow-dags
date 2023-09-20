@@ -8,9 +8,10 @@ from airflow.operators import bash
 from airflow.providers.http.operators.http import SimpleHttpOperator
 from airflow_utils.dag_configs import get_dag_config
 from airflow.models import Variable
-config = get_dag_config(__file__)
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("Unable to load config for %s", __file__)
 alert_email_recipients = config["alert_emails_csv"].split(",")
 # AIRFLOW SETUP
 OWNER = "ML team"
@@ -25,17 +26,23 @@ def delete_job(recles_job_type):
     return SimpleHttpOperator(
         task_id=f"delete_recles_{recles_job_type}_job",
         doc_md="Delete a recles job. Depends on {job_type}.",
-        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
+        http_conn_id=config[
+            "cloudrun_dw_admin_http_conn_id"
+        ],  # defined in Airflow Connections -> specific CloudRun URL
         endpoint=f"/recles-job/delete/{recles_job_type}",
         method="GET",
         data={"psk": CR_PSK},
-        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
     )
 
 
 def make_sleep_task(num_seconds: int):
     global _IX_SLEEP_TASKS
-    task = bash.BashOperator(task_id=f"delay_{_IX_SLEEP_TASKS}_{num_seconds}s", bash_command=f"sleep {num_seconds}s")
+    task = bash.BashOperator(
+        task_id=f"delay_{_IX_SLEEP_TASKS}_{num_seconds}s", bash_command=f"sleep {num_seconds}s"
+    )
     _IX_SLEEP_TASKS += 1
     return task
 
@@ -46,7 +53,7 @@ with airflow.DAG(
     config["dag_name"],
     "catchup=False",
     is_paused_upon_creation=config["dag_is_paused_upon_creation"],
-    start_date=datetime.datetime(year=2023, month=2, day=23),
+    start_date=datetime.datetime(year=2023, month=9, day=21),
     # Should be coupled with recles' run schedule (see overall_dw_backfill and overall_dw_update)
     # The idea is to not have recles jobs run for more than 4 hrs
     # We have a delete-job step in recles too, at startup, to make sure that recles is never blocked,
@@ -61,7 +68,7 @@ with airflow.DAG(
         "trigger_rule": "none_failed",
         "email_on_retry": False,
         "email_on_failure": True,
-        "email": alert_email_recipients
+        "email": alert_email_recipients,
     },
 ) as dag:
     (

@@ -116,6 +116,7 @@ with airflow.DAG(
     # pylint: disable=expression-not-assigned
     (
         run_sql_delete_internal(SOURCE_TABLE["orig"], not_found_ok=True, config=config)
+        >> run_sql_delete_internal(SOURCE_TABLE["sched"], not_found_ok=True, config=config)
         # >> run_sql_update("current", "monitoring_github_repos", config=config)
         >> run_sql_update(SOURCE_DATASET, SOURCE_TABLE["orig"], config=config)  # sched = same file
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
