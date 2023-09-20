@@ -7,6 +7,8 @@ from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
 alert_email_recipients = config["alert_emails_csv"].split(",")
 # AIRFLOW SETUP
 OWNER = "ML team"
