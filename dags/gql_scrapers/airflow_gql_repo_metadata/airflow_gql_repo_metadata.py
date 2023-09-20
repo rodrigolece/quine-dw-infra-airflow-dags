@@ -63,19 +63,20 @@ with airflow.DAG(
     }
 
     tbl_keys = set(SOURCE_TABLE.keys())
-    assert all(tbl_keys == set(x.keys()) for x in [SOURCE_TABLE_ID, TOPIC_ID, xcom_source_nrows])
+    assert all(tbl_keys == set(x.keys()) for x in [SOURCE_TABLE_ID, xcom_source_nrows])
 
     # LARGER TASK SPECS
 
     populate_queue = {
         key: populate_queue_generic(
-            topic_id=TOPIC_ID[key],
+            topic_id=TOPIC_ID,
             endpoint=f"/populate-paginated-repos-queue/gql-scraper/{TOPIC_ID}",
             params={
                 "psk": CR_PSK,
                 "source_table": SOURCE_TABLE_ID[key],
                 "num_repos": xcom_source_nrows[key],
             },
+            u_id=key,
             config=config,
         )
         for key in tbl_keys
