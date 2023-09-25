@@ -56,7 +56,9 @@ def get_recles_run_id(**context):
 
 def _wait_for_partial_repo_metadata() -> bool:
     """Await the gql_repo_metadata subtask to complete the recent new/changed repo scrape."""
-    repo_m_queue_last_completed = Variable.get("var_repo_metadata_1_complete", "")
+    repo_m_queue_last_completed = Variable.get(
+        config["var_repo_metadata_1_complete"], "2000-01-01T00:00:00.000000"
+    )
     finish_date = datetime.datetime.fromisoformat(repo_m_queue_last_completed).strftime("%Y-%m-%d")
     current_date = "{{ dag_run.get_task_instance('start').start_date | ds }}"
     print(f"queue_finish_date: {finish_date}")
