@@ -54,16 +54,16 @@ def get_recles_run_id(**context):
     return datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S-") + rand_str(3)
 
 
-def _wait_for_partial_repo_metadata() -> bool:
+def _wait_for_partial_repo_metadata(dag_date: str) -> bool:
     """Await the gql_repo_metadata subtask to complete the recent new/changed repo scrape."""
     repo_m_queue_last_completed = Variable.get(
         config["var_repo_metadata_1_complete"], "2000-01-01T00:00:00.000000"
     )
     finish_date = datetime.datetime.fromisoformat(repo_m_queue_last_completed).strftime("%Y-%m-%d")
-    current_date = "{{ dag_run.get_task_instance('start').start_date | ds }}"
+    # current_date = "{{ dag_run.get_task_instance('start').start_date | ds }}"
     print(f"queue_finish_date: {finish_date}")
-    print(f"current_date: {current_date}")
-    return finish_date == current_date
+    print(f"current_date (templated): {dag_date}")
+    return finish_date == dag_date
 
 
 # @task(task_id=f"recles_run_id")
@@ -109,6 +109,9 @@ with airflow.DAG(
         timeout=3600 * 5,
         mode="reschedule",
         python_callable=_wait_for_partial_repo_metadata,
+        op_kwargs={
+            "dag_date": "{{ dag_run.get_task_instance('recles.recles_run_id').start_date | ds }}"
+        },
     )
     """ Task Sensor version of the above python code (_wait_for_partial_repo_metadata)"""
 
