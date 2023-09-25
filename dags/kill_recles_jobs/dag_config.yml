@@ -11,16 +11,16 @@ envs:
   dev:
     dag_is_paused_upon_creation: True
     dag_schedule_interval: null
-    recles_small_job_name: "env-dev-recles-small"
-    recles_large_job_name: "env-dev-recles-large"
+    recles_small_job_name: "recles_small_repos_job"
+    recles_large_job_name: "recles_large_repos_job"
     cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
     alert_emails_csv: alex@quine.sh,tudor@quine.sh
   prod:
     dag_is_paused_upon_creation: True
     dag_schedule_interval: "0 22 * * 1"
-    recles_small_job_name: "env-prod-recles-small"
-    recles_large_job_name: "env-prod-recles-large"
+    recles_small_job_name: "recles_small_repos_job"
+    recles_large_job_name: "recles_large_repos_job"
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
     alert_emails_csv: alex@quine.sh,tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
