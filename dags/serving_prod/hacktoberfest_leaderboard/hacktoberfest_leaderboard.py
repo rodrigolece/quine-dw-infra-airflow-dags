@@ -18,7 +18,7 @@ SKIPPED_AS_SUCCESS = False  # Not used
 with airflow.DAG(
     config["dag_name"],
     catchup=config["dag_catchup"],
-    start_date=datetime.datetime(2023, 2, 23),
+    start_date=datetime.datetime(2023, 9, 29),
     schedule_interval=config["dag_schedule_interval"],
     default_args={
         "owner": OWNER,

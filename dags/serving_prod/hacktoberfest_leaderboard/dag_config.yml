@@ -10,7 +10,7 @@ dag_name: "hacktoberfest_leaderboard_daily_update"
 envs:
   dev:
     dag_is_paused_upon_creation: True
-    dag_schedule_interval: null
+    dag_schedule_interval: "30 5 * * *"
     dag_catchup: False
     cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
@@ -19,7 +19,7 @@ envs:
     alert_emails_csv: rodrigo.leal@quine.sh
   prod:
     dag_is_paused_upon_creation: True
-    dag_schedule_interval: "0 8 * * *"
+    dag_schedule_interval: "30 5 * * *"
     dag_catchup: False
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
