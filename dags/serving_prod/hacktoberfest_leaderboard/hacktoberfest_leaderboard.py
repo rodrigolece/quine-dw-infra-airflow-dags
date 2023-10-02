@@ -1,10 +1,13 @@
 import datetime
 
 import airflow
+from airflow.providers.http.operators.http import SimpleHttpOperator
+from airflow.models import Variable
 
 from airflow_utils.bq_utils import run_sql_update
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.skip_utils import skip_if_specified
+from airflow_utils.misc import CR_PSK
 
 config = get_dag_config(__file__)
 alert_email_recipients = config["alert_emails_csv"].split(",")
@@ -31,18 +34,34 @@ with airflow.DAG(
         "email": alert_email_recipients,
     },
 ) as dag:
+    users_update = run_sql_update("serving_prod", "hacktoberfest_leaderboard_users", config=config)
     repos_update = run_sql_update("serving_prod", "hacktoberfest_leaderboard_repos", config=config)
+    orgs_update = run_sql_update("serving_prod", "hacktoberfest_leaderboard_orgs", config=config)
+
+    execute_workflow = SimpleHttpOperator(
+        task_id="trigger-workflow_update-hacktoberfest-cache",
+        doc_md="Trigger the workflow that updates the hacktoberfest cache.",
+        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],
+        endpoint="/execute-workflow",
+        method="GET",
+        data={
+            "psk": CR_PSK,
+            "location": "us-central1",
+            "workflow_name": "update-hacktoberfest-cache",
+        },
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
+        trigger_rule="none_failed",
+    )
 
     # pylint: disable=expression-not-assigned
     (
         run_sql_update("_internal", "hacktoberfest_github_repos", config=config)
-        >> (
-            run_sql_update("serving_prod", "hacktoberfest_leaderboard_users", config=config),
-            repos_update,
-        )
+        >> (users_update, repos_update)
     )
 
-    (
-        repos_update
-        >> run_sql_update("serving_prod", "hacktoberfest_leaderboard_orgs", config=config)
-    )
+    # pylint: disable=pointless-statement
+    (repos_update >> orgs_update)
+
+    (orgs_update, users_update) >> execute_workflow
