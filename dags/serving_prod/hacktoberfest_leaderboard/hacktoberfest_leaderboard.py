@@ -58,6 +58,7 @@ with airflow.DAG(
     # pylint: disable=expression-not-assigned
     (
         run_sql_update("_internal", "hacktoberfest_github_repos", config=config)
+        >> run_sql_update("_internal", "hacktoberfest_github_prs", config=config)
         >> (users_update, repos_update)
     )
 
