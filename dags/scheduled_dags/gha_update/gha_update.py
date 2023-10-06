@@ -142,6 +142,7 @@ with airflow.DAG(
             >> run_sql_update(query_name="github_push_events", **kwargs)
             >> run_sql_update(query_name="github_issue_events", **kwargs)
             >> run_sql_update(query_name="github_issue_pr_comments", **kwargs)
+            >> run_sql_update(query_name="detail.github_repo_i12_lang_id", **kwargs)
             >> run_sql_update(
                 query_name="github_issue_pr_comment_aggregates", **make_kwargs("_internal")
             )

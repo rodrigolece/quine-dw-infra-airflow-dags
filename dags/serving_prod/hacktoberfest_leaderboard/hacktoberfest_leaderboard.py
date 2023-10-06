@@ -47,7 +47,7 @@ with airflow.DAG(
         data={
             "psk": CR_PSK,
             "location": "us-central1",
-            "workflow_name": "update-hacktoberfest-cache",
+            "workflow_name": config["workflow_name"],
         },
         headers={
             "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
