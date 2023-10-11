@@ -25,8 +25,8 @@ RETRY_DELAY = datetime.timedelta(minutes=10)
 SKIPPED_AS_SUCCESS = False  # Not used
 
 
-NODES_NUMBER = 6
-PODS_NUMBER = 6
+NODES_NUMBER = 3
+PODS_NUMBER = 3
 
 
 with airflow.DAG(
