@@ -199,10 +199,13 @@ with airflow.DAG(
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="monitoring_dataset") as taskg:
-        kwargs = make_kwargs("monitoring")
+        kwargs = {"dataset": "monitoring", "config": config}
+
         # pylint: disable=expression-not-assigned
         (
             run_sql_update(query_name="table_records", **kwargs)
+            >> run_sql_update(query_name="table_records_scraper", **kwargs)
+            >> run_sql_update(query_name="table_updates", **kwargs)
             >> run_sql_update(query_name="devrank_detail_repos", **kwargs)
             >> run_sql_insert(query_name="table_snapshot_metrics", **kwargs)
         )  # type: ignore
