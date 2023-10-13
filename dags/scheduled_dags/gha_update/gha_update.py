@@ -191,6 +191,7 @@ with airflow.DAG(
             >> run_sql_update(query_name="github_repository", **kwargs)
             >> run_sql_update(query_name="github_repository_jsonify", **kwargs)
             >> run_sql_update(query_name="library_usage_quine_users", **kwargs)
+            >> run_sql_update(query_name="github_organization_stats", **kwargs)
         )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
@@ -200,11 +201,10 @@ with airflow.DAG(
 
     with TaskGroup(group_id="monitoring_dataset") as taskg:
         kwargs = make_kwargs("monitoring")
-
         # pylint: disable=expression-not-assigned
         (
             run_sql_update(query_name="table_records", **kwargs)
-            >> run_sql_update(query_name="detail_devrank_repos", **kwargs)
+            >> run_sql_update(query_name="devrank_detail_repos", **kwargs)
             >> run_sql_insert(query_name="table_snapshot_metrics", **kwargs)
         )  # type: ignore
         task_groups[taskg.group_id] = taskg
