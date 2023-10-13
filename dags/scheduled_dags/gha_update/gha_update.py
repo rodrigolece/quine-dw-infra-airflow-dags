@@ -166,7 +166,6 @@ with airflow.DAG(
             >> run_sql_update(query_name="monitoring_github_repos", **kwargs)
             # >> run_sql_update(query_name="monitoring_github_commits", **kwargs)
             # expensive, and can be done on-demand before a RECLES run
-            >> run_sql_update(query_name="table_records", **make_kwargs("monitoring"))
             # The monitoring table used in the GQL scrapers of issues and PRs
             # (num_days_prior and is_daily are ignored)
             >> run_sql_update(query_name="monitoring_github_issue_nodes", **kwargs)
