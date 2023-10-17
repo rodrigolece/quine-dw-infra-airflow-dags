@@ -12,12 +12,14 @@ from airflow_utils.misc import (
     get_str_from_datetime,
     make_sleep_task_random,
     run_sub_dag,
+    store_variable_current_time,
 )
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
 if config is None:
     raise Exception("Unable to load config for %s", __file__)
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 
 # AIRFLOW SETUP
@@ -236,4 +238,5 @@ with airflow.DAG(
             run_sub_dag(config["dag_name_user_issue_recommendations"], sync=False),
             run_sub_dag(config["dag_name_gql_repo_metadata"], sync=False),
         ]
+        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
     )  # type: ignore

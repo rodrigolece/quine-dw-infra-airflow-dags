@@ -5,8 +5,12 @@ import airflow
 from airflow_utils.bq_utils import run_sql_update
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.skip_utils import skip_if_specified
+from airflow_utils.misc import store_variable_current_time
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 # AIRFLOW SETUP
 OWNER = "ML team"
@@ -45,4 +49,5 @@ with airflow.DAG(
                 "serving_prod", "github_topic_timeseries_by_author_jsonify", config=config
             ),
         )
-    )
+        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
+    )  # type: ignore

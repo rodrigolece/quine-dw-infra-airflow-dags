@@ -4,11 +4,14 @@ import airflow
 
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.skip_utils import skip_if_specified
-from airflow_utils.misc import run_sub_dag
+from airflow_utils.misc import run_sub_dag, store_variable_current_time
 
 # from airflow_utils.misc import CR_PSK, make_sleep_task
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 # AIRFLOW SETUP
 OWNER = "ML team"
@@ -41,4 +44,8 @@ with airflow.DAG(
     run_dag_issue_metadata = run_sub_dag(config["dag_name_gql_issue_metadata"])
     run_dag_pr_metadata = run_sub_dag(config["dag_name_gql_pr_metadata"])
 
-    run_dag_issue_nodes >> (run_dag_issue_metadata, run_dag_pr_metadata)
+    (
+        run_dag_issue_nodes
+        >> (run_dag_issue_metadata, run_dag_pr_metadata)
+        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
+    )  # type: ignore

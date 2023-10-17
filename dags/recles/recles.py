@@ -1,5 +1,5 @@
 import datetime
-from typing import Optional
+from typing import Union
 
 import airflow
 from airflow.operators import bash
@@ -9,8 +9,12 @@ from airflow_utils.dag_configs import get_dag_config
 from airflow.models import Variable
 
 from airflow_utils.gcp_admin_utils import purge_collection
+from airflow_utils.misc import store_variable_current_time
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 _IX_SLEEP_TASKS = 0
 
@@ -40,7 +44,7 @@ default_args = {
 recles_job_type_name_map = {
     "small": "recles_small_repos_job",
     "medium": "recles_medium_repos_job",
-    "large": "recles_large_repos_job"
+    "large": "recles_large_repos_job",
 }
 
 CR_PSK = "2d1haXDq5mtlkPk8FTHS8SpMbmTTLsAS3z4dTGc8sAYHiIQqx6ibaO98KUH6pbaq"
@@ -53,17 +57,23 @@ def purge_queue(job_type: str, env_type: str):
     return SimpleHttpOperator(
         task_id=f"purge_recles_{job_type}_queue",
         doc_md="Purge the queue used by recles jobs. Depends on {job_type} and {env_type}",
-        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
+        http_conn_id=config[
+            "cloudrun_dw_admin_http_conn_id"
+        ],  # defined in Airflow Connections -> specific CloudRun URL
         endpoint=f"/purge_job_queue/{recles_job_type_name_map[job_type]}",
         method="GET",
         data={"psk": CR_PSK},
-        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
     )
 
 
 def make_sleep_task(num_seconds: int):
     global _IX_SLEEP_TASKS
-    task = bash.BashOperator(task_id=f"delay_{_IX_SLEEP_TASKS}_{num_seconds}s", bash_command=f"sleep {num_seconds}s")
+    task = bash.BashOperator(
+        task_id=f"delay_{_IX_SLEEP_TASKS}_{num_seconds}s", bash_command=f"sleep {num_seconds}s"
+    )
     _IX_SLEEP_TASKS += 1
     return task
 
@@ -84,7 +94,9 @@ def mark_pods_as_evictable_until_job_finished(job_type: str, poke_interval: int)
         request_params={"psk": CR_PSK},
         response_check=check_job_is_finished,
         poke_interval=min(poke_interval * 60, 300),
-        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
         mode="reschedule",
     )
 
@@ -98,7 +110,9 @@ def await_job_finalisation(job_type: str, env_type: str, poke_interval: int, tas
         request_params={"psk": CR_PSK},
         response_check=check_job_is_finished,
         poke_interval=min(poke_interval * 60, 300),
-        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
         mode="reschedule",
     )
 
@@ -107,11 +121,15 @@ def resize_recles_pool_up(num_nodes: int):
     return SimpleHttpOperator(
         task_id=f"resize_up_recles_pool",
         doc_md=f"Increase the nodepool size for recles scrapers",
-        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
+        http_conn_id=config[
+            "cloudrun_dw_admin_http_conn_id"
+        ],  # defined in Airflow Connections -> specific CloudRun URL
         endpoint=f"/resize-node-pool/{config['node_pool']}",
         method="GET",
         data={"psk": CR_PSK, "num_nodes": num_nodes},
-        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
     )
 
 
@@ -119,11 +137,15 @@ def resize_recles_pool_down():
     return SimpleHttpOperator(
         task_id=f"resize_down_recles_pool",
         doc_md=f"Decrease the nodepool size for recles scrapers",
-        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
+        http_conn_id=config[
+            "cloudrun_dw_admin_http_conn_id"
+        ],  # defined in Airflow Connections -> specific CloudRun URL
         endpoint=f"/resize-node-pool/{config['node_pool']}",
         method="GET",
         data={"psk": CR_PSK, "num_nodes": 0},
-        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
     )
 
 
@@ -131,11 +153,15 @@ def delete_recles_job(job_type: str):
     return SimpleHttpOperator(
         task_id=f"delete_recles_{recles_job_type_name_map[job_type]}_job",
         doc_md="Delete a recles job. Depends on {job_type}.",
-        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
+        http_conn_id=config[
+            "cloudrun_dw_admin_http_conn_id"
+        ],  # defined in Airflow Connections -> specific CloudRun URL
         endpoint=f"/recles-job/delete/{recles_job_type_name_map[job_type]}",
         method="GET",
         data={"psk": CR_PSK},
-        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
     )
 
 
@@ -145,7 +171,9 @@ def create_recles_job(job_type: str, airflow_run_id: str, num_pods: int):
     return SimpleHttpOperator(
         task_id=f"cloudrun_dw_admin_create_recles_{job_type}_job",
         doc_md=f"Start a {job_type} recles scraper job in the DW Kubernetes cluster",
-        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
+        http_conn_id=config[
+            "cloudrun_dw_admin_http_conn_id"
+        ],  # defined in Airflow Connections -> specific CloudRun URL
         endpoint=f"/recles-job/create/{recles_job_type_name_map[job_type]}",
         method="GET",
         data={
@@ -154,15 +182,19 @@ def create_recles_job(job_type: str, airflow_run_id: str, num_pods: int):
             "image_label": config["pods_image_version"],
             "airflow_run_id": airflow_run_id,
         },
-        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
     )
 
 
-def populate_recles_paginated_queue(num_repos: int):
+def populate_recles_paginated_queue(num_repos: Union[int, str]):
     return SimpleHttpOperator(
         task_id=f"populate_queue_{config['main_queue_name_topic_id']}",
         doc_md=f"Populate the Pub/Sub queue with ({num_repos} repos).",
-        http_conn_id=config["cloudrun_dw_admin_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
+        http_conn_id=config[
+            "cloudrun_dw_admin_http_conn_id"
+        ],  # defined in Airflow Connections -> specific CloudRun URL
         endpoint=f"/populate-paginated-repos-queue/recles/{config['main_queue_name_topic_id']}",
         method="GET",
         # NOTE: source_table is defined in env variables for recles
@@ -170,9 +202,11 @@ def populate_recles_paginated_queue(num_repos: int):
             "psk": CR_PSK,
             "source_table": "Nope",
             "num_repos": num_repos,
-            "repos_per_message": config["main_queue_repos_per_message"]
+            "repos_per_message": config["main_queue_repos_per_message"],
         },
-        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_admin_token_key_name'], None)}"
+        },
     )
 
 
@@ -180,30 +214,34 @@ def get_input_table_num_rows(dataset: str, table_name: str):
     return SimpleHttpOperator(
         task_id=f"recles_input_table_numrows-{dataset}.{table_name}",
         doc_md=f"Get number of rows of table {dataset}.{table_name} from BQ",
-        http_conn_id=config["cloudrun_dw_sql_http_conn_id"],  # defined in Airflow Connections -> specific CloudRun URL
+        http_conn_id=config[
+            "cloudrun_dw_sql_http_conn_id"
+        ],  # defined in Airflow Connections -> specific CloudRun URL
         endpoint="/num-table-rows",
         method="GET",
         data={"psk": CR_PSK, "dataset": dataset, "table_name": table_name},
-        headers={"Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"},
+        headers={
+            "Authorization": f"Bearer {Variable.get(config['cloudrun_dw_sql_token_key_name'], None)}"
+        },
     )
 
 
 with airflow.DAG(
-        config["dag_name"],
-        "catchup=False",
-        schedule_interval=None,
-        is_paused_upon_creation=config["dag_is_paused_upon_creation"],
-        default_args=default_args,
-        max_active_runs=1,
-        # TODO: figure out how the hell this works
-        # params={
-        #     "current_env": Param(
-        #         default="dev",
-        #         type="string"
-        #     ),
-        # }
+    config["dag_name"],
+    "catchup=False",
+    schedule_interval=None,
+    is_paused_upon_creation=config["dag_is_paused_upon_creation"],
+    default_args=default_args,
+    max_active_runs=1,
+    # TODO: figure out how the hell this works
+    # params={
+    #     "current_env": Param(
+    #         default="dev",
+    #         type="string"
+    #     ),
+    # }
 ) as dag:
-    current_env="prod"
+    current_env = "prod"
     # TODO: figure out how the hell this works
     # current_env = (
     #     "{{ params.current_env }}"
@@ -214,9 +252,7 @@ with airflow.DAG(
     # )
 
     # if current_env == "prod":
-    data_input_table_nrows = (
-        "{{ task_instance.xcom_pull(task_ids='recles_input_table_numrows-_internal.source_recles') }}"
-    )
+    data_input_table_nrows = "{{ task_instance.xcom_pull(task_ids='recles_input_table_numrows-_internal.source_recles') }}"
     input_table_dataset = "_internal"
     input_table = "source_recles"
     # else:
@@ -234,7 +270,7 @@ with airflow.DAG(
         "post_startup_cleanup": 60,
         "post_populate_paginated_queue": 60,
         "post_small_job_creation": 3600,
-        "post_large_job_creation": 3600
+        "post_large_job_creation": 3600,
     }
 
     task_populate_recles_paginated_queue = populate_recles_paginated_queue(data_input_table_nrows)
@@ -270,4 +306,5 @@ with airflow.DAG(
         # just an extra precaution, in case the autoscaler acts up
         >> resize_recles_pool_down()
         # # TODO: add a delete job step, once this is stable enough that we don't need debugging
-    )
+        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
+    )  # type: ignore

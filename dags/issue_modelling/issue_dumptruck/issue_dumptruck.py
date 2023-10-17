@@ -22,12 +22,13 @@ from airflow_utils.gcp_admin_utils import (
     populate_bucket_to_bucket_queue,
     resize_pool,
 )
-from airflow_utils.misc import make_sleep_task
+from airflow_utils.misc import make_sleep_task, store_variable_current_time
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
 if config is None:
     raise Exception("DAG Config not found")
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 YESTERDAY = datetime.datetime.now() - datetime.timedelta(days=1)
 default_args = {
@@ -205,4 +206,5 @@ with airflow.DAG(
             endpoint="/issue-dumptruck-replicaset/delete",
         )
         >> resize_pool_wcfg("down", config["node_pool"], to_size=0)
+        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
     )  # type: ignore

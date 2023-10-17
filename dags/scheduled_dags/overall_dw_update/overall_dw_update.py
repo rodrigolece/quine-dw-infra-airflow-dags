@@ -18,12 +18,13 @@ from airflow_utils.bq_utils import (
     run_sql_update,
 )
 from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.misc import run_sub_dag
+from airflow_utils.misc import run_sub_dag, store_variable_current_time
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
 if config is None:
     raise Exception("DAG Config not found")
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 
 # AIRFLOW SETUP
@@ -235,4 +236,8 @@ with airflow.DAG(
     )  # type: ignore
 
     # Finally, trigger DevRank's master DAG asynchronously
-    task_groups["bq_final"] >> run_dag_devrank_dw_update  # type: ignore
+    (
+        task_groups["bq_final"]
+        >> run_dag_devrank_dw_update
+        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
+    )  # type: ignore

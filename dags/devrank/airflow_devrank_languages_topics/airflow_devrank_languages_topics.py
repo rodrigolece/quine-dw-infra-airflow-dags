@@ -14,10 +14,13 @@ from airflow_utils.gcp_admin_utils import (
     purge_queue_for_job,
     resize_pool,
 )
-from airflow_utils.misc import CR_PSK, make_sleep_task
+from airflow_utils.misc import CR_PSK, make_sleep_task, store_variable_current_time
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 # AIRFLOW SETUP
 OWNER = "ML team"
@@ -125,7 +128,7 @@ with airflow.DAG(
             )
             >> run_sql_update(dataset="devrank", query_name=SOURCE_TABLE_FIRST_PASS, config=config)
             >> run_sql_update(dataset="devrank", query_name=SOURCE_TABLE_SECOND_PASS, config=config)
-        )
+        )  # type: ignore
     task_groups[taskg.group_id] = taskg
 
     # TASK SCHEDULE GRAPH
@@ -159,4 +162,5 @@ with airflow.DAG(
             run_sql_insert(dataset="devrank", query_name="postprocess_results", config=config),
             run_sql_insert(dataset="devrank", query_name="authorship_by_repo", config=config),
         ]
-    )
+        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
+    )  # type: ignore
