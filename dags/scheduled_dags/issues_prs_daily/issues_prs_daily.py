@@ -4,7 +4,8 @@ import airflow
 
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.skip_utils import skip_if_specified
-from airflow_utils.misc import run_sub_dag, store_variable_current_time
+from airflow_utils.misc import run_sub_dag, store_variable_current_time, run_sub_dag_v2
+from airflow.models.baseoperator import chain
 
 # from airflow_utils.misc import CR_PSK, make_sleep_task
 
@@ -40,12 +41,11 @@ with airflow.DAG(
         "email": alert_email_recipients,
     },
 ) as dag:
-    run_dag_issue_nodes = run_sub_dag(config["dag_name_gql_issue_node_ids"])
-    run_dag_issue_metadata = run_sub_dag(config["dag_name_gql_issue_metadata"])
-    run_dag_pr_metadata = run_sub_dag(config["dag_name_gql_pr_metadata"])
-
-    (
-        run_dag_issue_nodes
-        >> (run_dag_issue_metadata, run_dag_pr_metadata)
-        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
+    chain(
+        run_sub_dag_v2(config["dag_name_gql_issue_node_ids"]),
+        [
+            run_sub_dag_v2(config["dag_name_gql_issue_metadata"]),
+            run_sub_dag_v2(config["dag_name_gql_pr_metadata"]),
+        ],
+        store_variable_current_time(f"finished_dag_{config['dag_name']}"),
     )  # type: ignore

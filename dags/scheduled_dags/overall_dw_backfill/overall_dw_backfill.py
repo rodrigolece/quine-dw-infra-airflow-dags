@@ -6,7 +6,7 @@ import airflow
 from airflow.decorators import task
 from airflow.operators import trigger_dagrun
 from airflow.utils.task_group import TaskGroup
-from airflow_utils.misc import run_sub_dag
+from airflow_utils.misc import run_sub_dag_v2
 
 from airflow_utils.bq_utils import (
     load_gcs_to_bq,
@@ -19,6 +19,9 @@ from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 # AIRFLOW SETUP
 OWNER = "ML team"
@@ -68,8 +71,8 @@ with airflow.DAG(
         "email": alert_email_recipients,
     },
 ) as dag:
-    run_dag_gql_user = run_sub_dag(config["dag_name_gql_user_emails"])
-    run_dag_topics = run_sub_dag(config["dag_name_topic_inference"])
+    run_dag_gql_user = run_sub_dag_v2(config["dag_name_gql_user_emails"])
+    run_dag_topics = run_sub_dag_v2(config["dag_name_topic_inference"])
 
     task_groups = {}
     with TaskGroup(group_id="recles") as taskg:
@@ -79,11 +82,11 @@ with airflow.DAG(
             >> run_sql_delete_internal("source_recles", not_found_ok=True, config=config)
             # >> run_sql_update("current", "monitoring_github_commits", config=config)
             >> run_sql_update("_internal", "source_recles_backfill", config=config)
-            >> run_sub_dag(
+            >> run_sub_dag_v2(
                 config["dag_name_recles"],
                 trigger_run_id="{{ task_instance.xcom_pull(task_ids='recles.recles_run_id') }}",
             )
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="commits_load") as taskg:
@@ -103,7 +106,7 @@ with airflow.DAG(
             >> run_sql_delete_internal(
                 "commits_repo_sha_current", not_found_ok=False, config=config
             )  # from commits_ingestion_pr
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="commits_post_proc") as taskg:
@@ -118,7 +121,7 @@ with airflow.DAG(
             )  # safe: no 2x+ insertion
             >> run_sql_delete_internal("commits_proc_lang", not_found_ok=False, config=config)
             >> run_sql_delete_internal("commits_ingestion", not_found_ok=False, config=config)
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="bq_final") as taskg:
@@ -127,7 +130,7 @@ with airflow.DAG(
             run_sql_update("current", "github_repos", config=config)
             >> run_sql_update("current", "monitoring_github_repos", config=config)
             >> run_sql_update("current", "monitoring_github_commits", config=config)
-        )
+        )  # type: ignore
         # expect user scoring to go here
         task_groups[taskg.group_id] = taskg
 
@@ -142,10 +145,10 @@ with airflow.DAG(
         >> task_groups["commits_load"]
         >> run_dag_gql_user
         >> task_groups["commits_post_proc"]
-    )
+    )  # type: ignore
 
     # When both RECLES AND GQL Repo Metadata are complete, run the topic inference
-    task_groups["recles"] >> run_dag_topics
+    task_groups["recles"] >> run_dag_topics  # type: ignore
 
     # When both commits are fully processed/inserted and topics complete, finalise BQ table updates
-    (task_groups["commits_post_proc"], run_dag_topics) >> task_groups["bq_final"]
+    (task_groups["commits_post_proc"], run_dag_topics) >> task_groups["bq_final"]  # type: ignore

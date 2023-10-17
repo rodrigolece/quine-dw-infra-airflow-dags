@@ -10,7 +10,7 @@ from airflow.utils.trigger_rule import TriggerRule
 from airflow_utils.bq_utils import run_sql_insert, run_sql_update
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import populate_queue_generic
-from airflow_utils.misc import CR_PSK, run_sub_dag, store_variable_current_time
+from airflow_utils.misc import CR_PSK, run_sub_dag_v2, store_variable_current_time
 from airflow_utils.skip_utils import skip_if_specified
 
 TR_ALL_SUCCESS = TriggerRule.ALL_SUCCESS
@@ -78,7 +78,7 @@ with airflow.DAG(
 
         # pylint: disable=expression-not-assigned
         (
-            run_sub_dag(config["dag_name_devrank"], trigger_rule=TR_ALL_SUCCESS)
+            run_sub_dag_v2(config["dag_name_devrank"], trigger_rule=TR_ALL_SUCCESS)
             >> run_sql_insert(query_name="detail_devrank_repos", **kwargs)
             >> run_sql_insert(query_name="detail_devrank_users", **kwargs)
             >> update_dates

@@ -29,7 +29,7 @@ from airflow_utils.misc import (
     CR_PSK,
     make_sleep_task,
     run_gh_workflow,
-    run_sub_dag,
+    run_sub_dag_v2,
     store_variable_current_time,
 )
 from airflow_utils.skip_utils import skip_if_specified
@@ -180,7 +180,7 @@ with airflow.DAG(
             reingestion="{{ var.value.elastic_issue_reingestion }}",
         )
         # --- Subtask: Dumptruck
-        >> run_sub_dag(
+        >> run_sub_dag_v2(
             config["dag_name_issue_dumptruck"],
             conf={
                 "dumptruck_from_dataset": "temp",

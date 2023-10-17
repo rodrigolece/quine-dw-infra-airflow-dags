@@ -12,6 +12,7 @@ from airflow_utils.misc import (
     get_str_from_datetime,
     make_sleep_task_random,
     run_sub_dag,
+    run_sub_dag_v2,
     store_variable_current_time,
 )
 from airflow_utils.skip_utils import skip_if_specified
@@ -227,16 +228,16 @@ with airflow.DAG(
         >> task_groups["detail_dataset"]
         >> task_groups["current_dataset"]
         >> [
-            run_sub_dag(config["dag_name_i12_lang_id"]),
-            run_sub_dag(config["dag_name_devrank_bonuses"], conf={"is_daily": True}, sync=False),
+            run_sub_dag_v2(config["dag_name_i12_lang_id"]),
+            run_sub_dag_v2(config["dag_name_devrank_bonuses"], conf={"is_daily": True}, sync=False),
         ]
         >> task_groups["serving_prod_dataset"]
         >> task_groups["misc_dataset"]
         >> task_groups["monitoring_dataset"]
         >> [
-            run_sub_dag(config["dag_name_serving_analytics"], sync=False),
-            run_sub_dag(config["dag_name_user_issue_recommendations"], sync=False),
-            run_sub_dag(config["dag_name_gql_repo_metadata"], sync=False),
+            run_sub_dag_v2(config["dag_name_serving_analytics"], sync=False),
+            run_sub_dag_v2(config["dag_name_user_issue_recommendations"], sync=False),
+            run_sub_dag_v2(config["dag_name_gql_repo_metadata"], sync=False),
         ]
         >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
     )  # type: ignore
