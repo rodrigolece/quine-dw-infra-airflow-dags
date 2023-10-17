@@ -15,6 +15,7 @@ envs:
     recles_large_job_name: "recles_large_repos_job"
     cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
+    dag_name_recles: "env_dev_subtask_recles"
     alert_emails_csv: alex@quine.sh,tudor@quine.sh
   prod:
     dag_is_paused_upon_creation: True
@@ -23,4 +24,5 @@ envs:
     recles_large_job_name: "recles_large_repos_job"
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
+    dag_name_recles: "env_prod_subtask_recles"
     alert_emails_csv: alex@quine.sh,tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com

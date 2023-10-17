@@ -127,7 +127,7 @@ def run_sub_dag(
 
 
 def store_variable_current_time(variable_name: str, task_id: Optional[str] = None):
-    task_id = f"store_Variable_{variable_name}" if task_id is None else task_id
+    task_id = f"varstore_{variable_name}" if task_id is None else task_id
 
     @task(task_id=task_id, provide_context=True)
     def _store_variable(**kwargs):
