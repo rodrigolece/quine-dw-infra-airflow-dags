@@ -2,6 +2,7 @@ import datetime
 import logging
 import os
 from functools import partial
+from typing import Optional
 
 import airflow
 from airflow.decorators import task
@@ -17,10 +18,13 @@ from airflow_utils.gcp_admin_utils import (
     populate_queue_generic,
     resize_pool,
 )
-from airflow_utils.misc import CR_PSK, make_sleep_task, run_gh_workflow
+from airflow_utils.misc import CR_PSK, make_sleep_task, run_gh_workflow, store_variable_current_time
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 OWNER = "ML team"
 RETRIES = 1
@@ -90,7 +94,7 @@ def es_crud_service_repo_inputs(action: str):
 
 def populate_es_transform_queue(
     action: str,
-    u_id: str = None,
+    u_id: Optional[str] = None,
     trigger_rule: str = "none_failed",
 ):
     """
@@ -223,4 +227,5 @@ with airflow.DAG(
             inputs=es_crud_service_repo_inputs("delete"),
             u_id="delete",
         )
-    )
+        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
+    )  # type: ignore

@@ -7,9 +7,12 @@ from airflow.models import Variable
 from airflow_utils.bq_utils import run_sql_update
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.skip_utils import skip_if_specified
-from airflow_utils.misc import CR_PSK
+from airflow_utils.misc import CR_PSK, store_variable_current_time
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 # AIRFLOW SETUP
 OWNER = "ML team"
@@ -60,9 +63,13 @@ with airflow.DAG(
         run_sql_update("_internal", "hacktoberfest_github_repos", config=config)
         >> run_sql_update("_internal", "hacktoberfest_github_prs", config=config)
         >> (users_update, repos_update)
-    )
+    )  # type: ignore
 
     # pylint: disable=pointless-statement
-    (repos_update >> orgs_update)
+    (repos_update >> orgs_update)  # type: ignore
 
-    (orgs_update, users_update) >> execute_workflow
+    (
+        (orgs_update, users_update)
+        >> execute_workflow
+        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
+    )  # type: ignore

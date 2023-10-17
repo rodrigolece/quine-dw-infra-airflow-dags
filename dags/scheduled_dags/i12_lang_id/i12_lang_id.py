@@ -1,5 +1,6 @@
 import datetime
 from functools import partial
+from typing import Optional
 
 import airflow
 
@@ -17,10 +18,13 @@ from airflow_utils.gcp_admin_utils import (
     populate_queue_generic,
     resize_pool,
 )
-from airflow_utils.misc import CR_PSK, make_sleep_task
+from airflow_utils.misc import CR_PSK, make_sleep_task, store_variable_current_time
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("Unable to load config for %s", __file__)
+
 YESTERDAY = datetime.datetime.now() - datetime.timedelta(days=1)
 default_args = {
     "owner": "ML team",
@@ -57,7 +61,7 @@ CUR_YYYY_MM_DD = datetime.datetime.now().strftime("%Y-%m-%d")
 def populate_i12_lang_id_queue(
     dataset: str,
     table_name: str,
-    u_id: str = None,
+    u_id: Optional[str] = None,
     trigger_rule: str = "none_failed",
 ):
     """
@@ -119,4 +123,5 @@ with airflow.DAG(
             endpoint="/kube-entity/replicaset/delete/i12_lang_id",
         )
         >> resize_pool_wcfg("down", config["node_pool"], to_size=0)
-    )
+        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
+    )  # type: ignore

@@ -6,6 +6,8 @@ from airflow.operators.bash import BashOperator
 from airflow.operators.trigger_dagrun import TriggerDagRunOperator
 from airflow.providers.github.operators.github import GithubOperator
 from airflow.utils.trigger_rule import TriggerRule
+from airflow.decorators import task
+from airflow.models import Variable
 
 TR_NONE_FAILED = TriggerRule.NONE_FAILED
 
@@ -122,6 +124,16 @@ def run_sub_dag(
         trigger_rule=trigger_rule,
         **kwargs,
     )
+
+
+def store_variable_current_time(variable_name: str, task_id: Optional[str] = None):
+    task_id = f"store_Variable_{variable_name}" if task_id is None else task_id
+
+    @task(task_id=task_id, provide_context=True)
+    def _store_variable(**kwargs):
+        Variable.set(variable_name, datetime.datetime.utcnow().isoformat())
+
+    return _store_variable()  # instantiate the operator at return time for consistent "API"
 
 
 def get_inversed_now_timestamp() -> int:

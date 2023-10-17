@@ -1,5 +1,5 @@
 import math
-from typing import Dict, Optional
+from typing import Dict, Optional, TypeAlias, Union
 
 from airflow.models import Variable
 from airflow.operators import bash
@@ -10,6 +10,7 @@ from airflow.utils.trigger_rule import TriggerRule
 from airflow_utils.misc import CR_PSK
 
 TR_NONE_FAILED = TriggerRule.NONE_FAILED
+TYPE_TR_RULE: TypeAlias = Union[TriggerRule, str]
 
 
 def resize_pool(
@@ -17,7 +18,7 @@ def resize_pool(
     pool_name: str,
     to_size: int,
     config: Dict,
-    trigger_rule: TriggerRule = TR_NONE_FAILED,
+    trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
 ):
     """
     Resize a node pool to size `to_size`. `Direction` must be in {"up", "down"} but is for
@@ -45,7 +46,7 @@ def create_replicaset(
     num_pods: int,
     image_label: str,
     config: Dict,
-    trigger_rule: TriggerRule = TR_NONE_FAILED,
+    trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
 ):
     """
     Create replicaset via `dw-infra-gcp-admin` using the endpoint specified. The display name
@@ -69,7 +70,7 @@ def create_replicaset(
 
 
 def delete_replicaset(
-    display_name: str, endpoint: str, config: Dict, trigger_rule: TriggerRule = TR_NONE_FAILED
+    display_name: str, endpoint: str, config: Dict, trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED
 ):
     """
     Delete replicaset via `dw-infra-gcp-admin` using the endpoint specified. The display name
@@ -100,7 +101,7 @@ def populate_bucket_to_bucket_queue(
     config: Dict,
     bucket_sink: Optional[str] = None,
     u_id: Optional[str] = None,
-    trigger_rule: TriggerRule = TR_NONE_FAILED,
+    trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
 ):
     """
     Populate queue with Bucket-to-Bucket schema. This is a standard schema that facilitates
@@ -138,7 +139,7 @@ def populate_queue_generic(
     config: Dict,
     u_id: Optional[str] = None,
     doc_md_addl="",
-    trigger_rule: TriggerRule = TR_NONE_FAILED,
+    trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
 ):
     """
     Populate a queue using endpoint `endpoint` with `params`.
@@ -177,7 +178,7 @@ def purge_queue_for_job(
     job_type: str,
     config: Dict,
     u_id: Optional[str] = None,
-    trigger_rule: TriggerRule = TR_NONE_FAILED,
+    trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
 ):
     """
     Purge the queue that corresponds to the selected 'job_type'.
@@ -229,7 +230,7 @@ def await_queue_exhaustion(
     empty_for: int,
     task_id: str,
     config: Dict,
-    trigger_rule: TriggerRule = TR_NONE_FAILED,
+    trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
 ):
     """
     Wait for a Pub/Sub subscription to become empty and to have remained empty for the past
@@ -269,7 +270,7 @@ def gcs_copy_files(
     path_to: str,
     config: Dict,
     u_id: Optional[str] = None,
-    trigger_rule: TriggerRule = TR_NONE_FAILED,
+    trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
 ):
     """
     Copy files from `path_from` within GCS `bucket` to `path_to`.
@@ -311,7 +312,7 @@ def get_auth_token_cloud_run(
     host: str,
     task_id: str,
     display_name: Optional[str] = None,
-    trigger_rule: TriggerRule = TR_NONE_FAILED,
+    trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
 ):
     """
     Get an Auth0 token to authenticate to a Cloud Run service. The token will expire after 1 hour.
@@ -335,7 +336,7 @@ def get_auth_token_cloud_run(
 
 
 def purge_collection(
-    collection_name: str, config: Dict, trigger_rule: TriggerRule = TR_NONE_FAILED
+    collection_name: str, config: Dict, trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED
 ):
     return SimpleHttpOperator(
         task_id=f"purge_recles_{collection_name}_collection",
@@ -353,7 +354,7 @@ def purge_collection(
     )
 
 
-def empty_gcs_bucket(bucket_name: str, config: Dict, trigger_rule: TriggerRule = TR_NONE_FAILED):
+def empty_gcs_bucket(bucket_name: str, config: Dict, trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED):
     return SimpleHttpOperator(
         task_id=f"empty_gcs_{bucket_name}_bucket_contents",
         doc_md="Purge the firestore collection used by recles jobs",

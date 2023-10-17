@@ -14,12 +14,17 @@ from airflow_utils.bq_utils import (
     run_sql_update,
 )
 from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.misc import BT_UPDATE_TABLE_DATE_STR_PREFIX, run_sub_dag
+from airflow_utils.misc import (
+    BT_UPDATE_TABLE_DATE_STR_PREFIX,
+    run_sub_dag,
+    store_variable_current_time,
+)
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
 if config is None:
     raise Exception("DAG Config not found")
+
 get_table_num_rows_wcfg = partial(get_table_num_rows, config=config)
 
 alert_email_recipients = config["alert_emails_csv"].split(",")
@@ -89,6 +94,8 @@ def continue_if_nrows_not_empty(prs_table_nrows):
     return inner_fn
 
 
+store_var_finish_time = store_variable_current_time(f"finished_dag_{config['dag_name']}")
+
 # =======================================================================================
 
 with airflow.DAG(
@@ -143,6 +150,7 @@ with airflow.DAG(
             day_of_execution_str=DAY_OF_EXECUTION_STR,
         )
         >> run_sub_dag(config["dag_name_bt_fast_serve"], conf=DAG_CONF_BIGTABLE)  # push to BigTable
+        >> store_var_finish_time
     )  # type: ignore  (not unused: defines the DAG structure for Airflow)
 
     # >> add_row_to_bt_table(
@@ -172,5 +180,6 @@ with airflow.DAG(
     #         ["cf1", "str", "doestr_{{ts_nodash}}"],
     #     ]
     # )
-
-    skip_if_no_new_prs >> DummyOperator(task_id="No_new_PRs_dummy_op")  # type: ignore
+    (
+        skip_if_no_new_prs >> DummyOperator(task_id="No_new_PRs_dummy_op") >> store_var_finish_time
+    )  # type: ignore
