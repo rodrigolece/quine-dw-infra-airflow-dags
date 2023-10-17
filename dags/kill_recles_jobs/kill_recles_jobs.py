@@ -77,5 +77,7 @@ with airflow.DAG(
         make_sleep_task(90)  # just so we have time to scramble/cancel if erroneously called
         >> delete_job(config["recles_small_job_name"])
         >> delete_job(config["recles_large_job_name"])
-        >> store_variable_current_time(f"finished_dag_subtask_recles")  # n.b. not dynamic DAG name
+        >> store_variable_current_time(
+            f"finished_dag_{config['dag_name_recles']}"
+        )  # n.b. this is for the RECLES DAG, not this present DAG.
     )  # type: ignore

@@ -11,10 +11,13 @@ from airflow.utils.task_group import TaskGroup
 from airflow_utils import bq_utils
 from airflow_utils.bash_http_operator import BashHttpOperator
 from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.misc import CR_PSK, run_sub_dag
+from airflow_utils.misc import CR_PSK, run_sub_dag_v2
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 
 # AIRFLOW SETUP
@@ -94,7 +97,7 @@ with airflow.DAG(
             >> bq_utils.run_sql_delete_internal(
                 "commits_repo_sha_current", not_found_ok=False, config=config
             )  # from commits_ingestion_pr
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="commits_post_proc") as taskg:
@@ -114,7 +117,7 @@ with airflow.DAG(
             >> bq_utils.run_sql_delete_internal(
                 "commits_ingestion", not_found_ok=False, config=config
             )
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     # with TaskGroup(group_id="bq_final") as taskg:
@@ -134,7 +137,7 @@ with airflow.DAG(
     (
         get_recles_run_id()
         >> task_groups["commits_load"]
-        >> run_sub_dag(config["dag_name_gql_user_emails"])
+        >> run_sub_dag_v2(config["dag_name_gql_user_emails"])
         >> task_groups["commits_post_proc"]
         # >> task_groups["bq_final"]
-    )
+    )  # type: ignore

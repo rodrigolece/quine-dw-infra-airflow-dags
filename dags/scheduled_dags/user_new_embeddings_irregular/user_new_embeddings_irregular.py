@@ -15,7 +15,7 @@ from airflow_utils.bq_utils import (
 )
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.skip_utils import skip_if_specified
-from airflow_utils.misc import run_sub_dag, store_variable_current_time
+from airflow_utils.misc import run_sub_dag_v2, store_variable_current_time
 
 config = get_dag_config(__file__)
 if config is None:
@@ -101,7 +101,7 @@ with airflow.DAG(
             dataset="temp", table_name="quine_users_new_text_for_pr_inference"
         )
         >> skip_if_no_new_prs
-        >> run_sub_dag(
+        >> run_sub_dag_v2(
             config["dag_name_pr_dumptruck"],
             conf={
                 "dumptruck_from_dataset": "temp",
