@@ -1,5 +1,5 @@
 import math
-from typing import Dict, Optional, TypeAlias, Union
+from typing import Dict, Optional, Union
 
 from airflow.models import Variable
 from airflow.operators import bash
@@ -10,7 +10,7 @@ from airflow.utils.trigger_rule import TriggerRule
 from airflow_utils.misc import CR_PSK
 
 TR_NONE_FAILED = TriggerRule.NONE_FAILED
-TYPE_TR_RULE: TypeAlias = Union[TriggerRule, str]
+TYPE_TR_RULE = Union[TriggerRule, str]
 
 
 def resize_pool(

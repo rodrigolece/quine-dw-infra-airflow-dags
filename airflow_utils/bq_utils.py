@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from typing import Dict, Optional, Union, TypeAlias
+from typing import Dict, Optional, Union
 
 from airflow.models import Variable
 from airflow.providers.http.operators.http import SimpleHttpOperator
@@ -11,7 +11,7 @@ from airflow_utils.bash_http_operator import BashHttpOperator
 from airflow_utils.misc import CR_PSK
 
 TR_NONE_FAILED = TriggerRule.NONE_FAILED
-TYPE_TR_RULE: TypeAlias = Union[TriggerRule, str]
+TYPE_TR_RULE = Union[TriggerRule, str]
 
 
 def run_sql_delete_internal(
