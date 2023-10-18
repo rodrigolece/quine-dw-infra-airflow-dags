@@ -209,7 +209,9 @@ with airflow.DAG(
             run_sql_update(query_name="table_records", **kwargs)
             >> run_sql_update(query_name="table_records_scraper", **kwargs)
             >> run_sql_update(query_name="table_updates", **kwargs)
+            >> run_sql_update(query_name="devrank_results", **kwargs)
             >> run_sql_update(query_name="devrank_detail_repos", **kwargs)
+            # >> run_sql_update(query_name="devrank_detail_users", **kwargs)
             >> run_sql_insert(query_name="table_snapshot_metrics", **kwargs)
         )  # type: ignore
         task_groups[taskg.group_id] = taskg
