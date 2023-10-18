@@ -3,6 +3,7 @@ import logging
 
 import airflow
 from airflow.decorators import task
+from airflow.exceptions import AirflowSkipException
 from airflow.models import Variable
 from airflow.utils.task_group import TaskGroup
 
@@ -91,6 +92,7 @@ def get_values_from_conf(**context):
     Variable.set(config["variable_day_end"], day_end_tmstp)
     Variable.set(config["variable_daily_flag"], is_daily)
     Variable.set(config["variable_view_yyyymmdd"], get_str_from_datetime(date_endm1, "%Y%m%d"))
+    Variable.set(config["variable_day_of_week"], day_of_week)
 
 
 def make_kwargs(dataset: str, **overrides):
@@ -204,16 +206,35 @@ with airflow.DAG(
     with TaskGroup(group_id="monitoring_dataset") as taskg:
         kwargs = {"dataset": "monitoring", "config": config}
 
+        insert_snapshot_metrics = run_sql_insert(query_name="table_snapshot_metrics", **kwargs)
+
         # pylint: disable=expression-not-assigned
         (
             run_sql_update(query_name="table_records", **kwargs)
             >> run_sql_update(query_name="table_records_scraper", **kwargs)
             >> run_sql_update(query_name="table_updates", **kwargs)
+            >> insert_snapshot_metrics
+        )  # type: ignore
+
+        @task(task_id="decide_to_run_devrank_monitoring")
+        def skip_except_wednesday():
+            # dow = int(f"{{{{ var.value.{config['variable_day_of_week']} }}}}")
+            # for some reason casting as int doesn't work with template above
+            dow = int(Variable.get(config["variable_day_of_week"]))
+            if dow != 2:  # wed
+                raise AirflowSkipException
+
+        # NB: we change the trigger rule
+        kwargs.update({"trigger_rule": "all_success"})
+        # pylint: disable=expression-not-assigned
+        (
+            insert_snapshot_metrics
+            >> skip_except_wednesday()
             >> run_sql_update(query_name="devrank_results", **kwargs)
             >> run_sql_update(query_name="devrank_detail_repos", **kwargs)
             # >> run_sql_update(query_name="devrank_detail_users", **kwargs)
-            >> run_sql_insert(query_name="table_snapshot_metrics", **kwargs)
         )  # type: ignore
+
         task_groups[taskg.group_id] = taskg
 
     # TASK SCHEDULE GRAPH
