@@ -1,0 +1,17 @@
+# All dag configs, e.g. name, schedule cron string, etc. should be placed in this file
+# The dag name as a key is *mandatory* and is used in an intermediary build step in GH actions
+# Each entry will result in GCS having two deployed version prefixed by "env_{env_name}_".
+
+# Example: given a "my_dag" entry in this file, GH actions will build "env_dev_my_dag" and "env_prod_my_dag", according
+# to the branch it runs on
+# in the Airflow GCS bucket
+
+dag_name: "execution_supervisor"
+envs:
+  dev:
+    dag_is_paused_upon_creation: True
+    dag_catchup: False
+    dag_schedule_interval: "0 7 * * 1,2,3,4,5,6,7"
+    current_env: "prod"
+
+    alert_emails_csv: tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
