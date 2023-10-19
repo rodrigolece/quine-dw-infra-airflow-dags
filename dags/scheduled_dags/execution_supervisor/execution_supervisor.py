@@ -30,8 +30,6 @@ config = get_dag_config(__file__)
 alert_email_recipients = config["alert_emails_csv"].split(",")
 
 OWNER = "ML team"
-RETRIES = 1
-RETRY_DELAY = datetime.timedelta(minutes=10)
 
 # def get_too_fast_or_too_slow_dags():
 #     # dag_ids = DagBag(include_examples=False).dag_ids
@@ -69,10 +67,12 @@ tracked_tasks = {
 with DAG(
         dag_id=config["dag_name"],
         max_active_runs=1,
+        start_date=datetime.datetime(2023, 3, 6),
+        schedule_interval=None,
         default_args={
             "owner": OWNER,
-            "retries": RETRIES,
-            "retry_delay": RETRY_DELAY,
+            "retries": 0,
+            "retry_delay": datetime.timedelta(minutes=10),
             "trigger_rule": "none_failed",
             "email_on_retry": False,
             "email_on_failure": True,
@@ -86,9 +86,10 @@ with DAG(
     @provide_session
     def _fetch_too_fast_or_too_slow_tasks(session=None):
         tasks = session.execute(sql_cmd)
-        print(tasks)
+        for task in tasks:
+            print(task)
         print('----')
-        print(json.dumps(tasks))
+        # print(json.dumps(tasks))
 
     fetch_too_fast_or_too_slow_tasks = PythonOperator(
         task_id="fetch_too_fast_or_too_slow_tasks",
