@@ -84,6 +84,7 @@ with airflow.DAG(
             >> run_sql_update("_internal", "source_recles_backfill", config=config)
             >> run_sub_dag_v2(
                 config["dag_name_recles"],
+                caller_task_group="recles",
                 trigger_run_id="{{ task_instance.xcom_pull(task_ids='recles.recles_run_id') }}",
             )
         )  # type: ignore

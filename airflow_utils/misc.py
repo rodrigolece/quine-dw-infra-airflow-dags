@@ -130,6 +130,7 @@ def run_sub_dag(
 def run_sub_dag_v2(
     trigger_dag_id: str,
     sync: bool = True,
+    caller_task_group: str = "",
     poke_interval: int = 300,
     retries: int = 0,
     timeout: int = 3600 * 24,
@@ -145,6 +146,10 @@ def run_sub_dag_v2(
         The name of the sub-dag
     sync: bool
         Whether to wait for completion (sync=True, default) or to continue flow asynchronously.
+    caller_task_group: str
+        The name of the current TaskGroup from which this operator is called. Leave blank if the
+        operator is called without a TaskGroup, as is typically the case. This is only relevant
+        if `sync=True`, otherwise it's ignored.
     poke_interval: int
         How often to check if the sub DAG has completed
     retries: int
@@ -167,6 +172,7 @@ def run_sub_dag_v2(
     if sync:
         # Create a task group of the DAG run and a second task to wait for the
         # "finish" variable to be created (at the end of the DAG run)
+        parent_task_group = f"{caller_task_group}." if caller_task_group else ""
         short_name = trigger_dag_id.replace("env_prod_", "").replace("env_dev_", "")
 
         @task_group(group_id=short_name)
@@ -174,7 +180,7 @@ def run_sub_dag_v2(
             dag_run = _dag_run_factory()
             wait_for_dag = wait_for_sub_dag(
                 trigger_dag_id,
-                dagrun_task_id=f"{short_name}.{trigger_dag_id}",
+                dagrun_task_id=f"{parent_task_group}{short_name}.{trigger_dag_id}",
                 poke_interval=poke_interval,
                 retries=retries,
                 timeout=timeout,
