@@ -78,7 +78,11 @@ with airflow.DAG(
 
         # pylint: disable=expression-not-assigned
         (
-            run_sub_dag_v2(config["dag_name_devrank"], trigger_rule=TR_ALL_SUCCESS)
+            run_sub_dag_v2(
+                config["dag_name_devrank"],
+                caller_task_group="run_devrank",
+                trigger_rule=TR_ALL_SUCCESS,
+            )
             >> run_sql_insert(query_name="detail_devrank_repos", **kwargs)
             >> run_sql_insert(query_name="detail_devrank_users", **kwargs)
             >> update_dates
