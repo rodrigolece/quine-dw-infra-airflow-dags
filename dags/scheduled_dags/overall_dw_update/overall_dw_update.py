@@ -139,6 +139,7 @@ with airflow.DAG(
             >> run_sub_dag_v2(
                 config["dag_name_recles"],
                 trigger_run_id="{{ task_instance.xcom_pull(task_ids='recles.recles_run_id') }}",
+                caller_task_group="recles",
             )
         )  # type: ignore
         task_groups[taskg.group_id] = taskg
@@ -201,7 +202,11 @@ with airflow.DAG(
                 query_name="github_trending_star_growth_percentiles", **internal_config
             )
             >> run_sql_insert(query_name="github_commits_first", **internal_config)
-            >> run_sub_dag_v2(config["dag_name_serving_prod_weekly_update"], poke_interval=60 * 2)
+            >> run_sub_dag_v2(
+                config["dag_name_serving_prod_weekly_update"],
+                caller_task_group="bq_final",
+                poke_interval=60 * 2,
+            )
         )  # type: ignore
         # expect user scoring to go here
         task_groups[taskg.group_id] = taskg
