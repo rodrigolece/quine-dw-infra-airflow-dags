@@ -212,6 +212,6 @@ def send_email(
         task_id=f"send_email_{task_id_suffix}",
         to=recipients,
         subject=email_subject,
-        html_content=build_html_template(title, subtitle, email_message),
+        html_content=build_html_template(title, subtitle, email_message, gif_url),
         trigger_rule=trigger_rule
     )
