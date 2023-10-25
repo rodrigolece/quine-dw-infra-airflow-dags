@@ -164,13 +164,26 @@ with DAG(
         Variable.set(PROBLEMATIC_TIS_VAR_NAME, json.dumps(new_state))
 
 
-    def get_previous_problematic_tasks(old_raw_storage: dict) -> List[ProblematicTaskInstance]:
-        previous_problematic_task_instances: List[ProblematicTaskInstance] = []
+    def get_previous_problematic_tasks(
+            old_raw_storage: dict
+    ) -> Tuple[List[ProblematicTaskInstance], List[ProblematicTaskInstance]]:
+        previous_too_slow_tasks: List[ProblematicTaskInstance] = []
+        previous_too_fast_tasks: List[ProblematicTaskInstance] = []
         print("Old raw storage:")
         print(json.dumps(old_raw_storage))
         if old_raw_storage is not None:
-            for task_key in old_raw_storage.keys():
-                previous_problematic_task_instances.append(ProblematicTaskInstance(
+            for task_key in old_raw_storage["too_slow"].keys():
+                previous_too_slow_tasks.append(ProblematicTaskInstance(
+                    dag_id=task_key.split("#")[0],
+                    task_id=task_key.split("#")[1],
+                    run_id=old_raw_storage[task_key]["last_alerted_run_id"],
+                    ignorable_run_ids_in_last_30_days=old_raw_storage[task_key][
+                        "ignorable_run_ids_in_last_30_days"],
+                    last_acknowledged_problematic_run_id=old_raw_storage[task_key][
+                        "last_acknowledged_problematic_run_id"]
+                ))
+            for task_key in old_raw_storage["too_fast"].keys():
+                previous_too_fast_tasks.append(ProblematicTaskInstance(
                     dag_id=task_key.split("#")[0],
                     task_id=task_key.split("#")[1],
                     run_id=old_raw_storage[task_key]["last_alerted_run_id"],
@@ -180,12 +193,12 @@ with DAG(
                         "last_acknowledged_problematic_run_id"]
                 ))
 
-        return previous_problematic_task_instances
+        return previous_too_slow_tasks, previous_too_fast_tasks
 
 
     def get_to_alert_problematic_tasks_and_new_state(
             old_storage: dict, new_problematic_task_instances: List[ProblematicTaskInstance]
-    ) -> tuple[List[ProblematicTaskInstance], dict]:
+    ) -> Tuple[List[ProblematicTaskInstance], dict]:
         too_slow_tasks: List[ProblematicTaskInstance] = []
         current_time = time.time()
         if old_storage is None:
@@ -253,14 +266,26 @@ with DAG(
 """)
         return '\n\n'.join(list_of_tasks_strs)
 
-    def build_ignorable_tasks_sql_values_str(ignorable_tasks: List[ProblematicTaskInstance]) -> str:
-        partial_strs = []
-        if len(ignorable_tasks) == 0:
-            return "(NULL, NULL, NULL)"
+    def build_ignorable_tasks_sql_values_str(
+            too_slow_tasks: List[ProblematicTaskInstance],
+            too_fast_tasks: List[ProblematicTaskInstance]
+    ) -> Tuple[str, str]:
+        too_slow_partial_strs = []
+        too_slow_sql_str = "(NULL, NULL, NULL)"
+        too_fast_partial_strs = []
+        too_fast_sql_str = "(NULL, NULL, NULL)"
+        if len(too_slow_tasks) > 0:
+            for task in too_slow_tasks:
+                too_slow_partial_strs.append(
+                    f"('{task.dag_id}', '{task.task_id}', '{task.run_id}')")
+            too_slow_sql_str = ", ".join(too_slow_partial_strs)
+        if len(too_fast_tasks) > 0:
+            for task in too_fast_tasks:
+                too_fast_partial_strs.append(
+                    f"('{task.dag_id}', '{task.task_id}', '{task.run_id}')")
 
-        for task in ignorable_tasks:
-            partial_strs.append(f"('{task.dag_id}', '{task.task_id}', '{task.run_id}')")
-        return ", ".join(partial_strs)
+            too_fast_sql_str = ", ".join(too_fast_partial_strs)
+        return too_slow_sql_str, too_fast_sql_str
 
 
     # @task(task_id=f"store_cr_tokens", provide_context=True)
@@ -271,14 +296,28 @@ with DAG(
     @provide_session
     def _fetch_too_fast_or_too_slow_tasks(session=None, **kwargs):
         print("Getting previous problematic tasks and raw storage...")
-        old_raw_storage = json.loads(Variable.get(PROBLEMATIC_TIS_VAR_NAME, None))
-        ignorable_tasks = get_previous_problematic_tasks(old_raw_storage)
+        raw_storage_str = Variable.get(PROBLEMATIC_TIS_VAR_NAME, None)
+        if raw_storage_str is not None:
+            old_raw_storage = json.loads(raw_storage_str)
+        else:
+            old_raw_storage = {
+                "too_fast": {},
+                "too_slow": {}
+            }
+        too_slow_ignorable_tasks, too_fast_ignorable_tasks = get_previous_problematic_tasks(old_raw_storage)
         # we ignore these when we build the average execution time statistic
         print("Getting list of lazy dags...")
-        print(f"Ignorable tasks: {ignorable_tasks}")
+        print(f"Ignorable too slow tasks: {too_slow_ignorable_tasks}")
+        print(f"Ignorable too fast tasks: {too_fast_ignorable_tasks}")
         # TODO: format with ignorable_slow_tasks and ignorable_fast_tasks
+        slow_tasks_sql_str, fast_tasks_sql_str = build_ignorable_tasks_sql_values_str(
+            too_slow_tasks=too_slow_ignorable_tasks,
+            too_fast_tasks=too_fast_ignorable_tasks
+        )
         sql_query = sql_cmd.format(
-            ignorable_tasks=build_ignorable_tasks_sql_values_str(ignorable_tasks))
+            too_slow_ignorable_tasks=slow_tasks_sql_str,
+            too_fast_ignorable_tasks=fast_tasks_sql_str
+        )
 
         print(f"Raw sql query: {sql_query}")
 
@@ -299,12 +338,13 @@ with DAG(
                 ignorable_run_ids_in_last_30_days=[],
                 last_acknowledged_problematic_run_id=None
             )
-            if task[5] == "too_slow":
+            if task[6] == "too_slow":
                 new_too_slow_task_instances.append(problematic_task_instance)
-            elif task[5] == "too_fast":
+            elif task[6] == "too_fast":
                 new_too_fast_task_instances.append(problematic_task_instance)
             else:
-                raise ValueError(f"Cannot categorize problematic task instance. Expected type 'too_fast' or 'too_slow'. Got: '{task[5]}'")
+                raise ValueError("Cannot categorize problematic task instance. Expected type "+
+                                 "'too_fast' or 'too_slow'. Got: '" + task[6] + "'")
 
         print("Sending alerts and storing problematic task instances states...")
         to_alert_slow_tasks, too_slow_state = get_to_alert_problematic_tasks_and_new_state(
