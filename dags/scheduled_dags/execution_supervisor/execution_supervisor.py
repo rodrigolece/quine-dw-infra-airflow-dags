@@ -105,7 +105,7 @@ sql_cmd = """
         'too_fast' AS reason
     FROM (
         SELECT current_values.dag_id AS dag_id, current_values.task_id AS task_id, current_values.run_id AS run_id, current_duration, avg_duration, state FROM (
-            SELECT 
+            SELECT
                 dag_id, task_id, AVG(duration) AS avg_duration
             FROM task_instance
             WHERE 
@@ -135,7 +135,7 @@ sql_cmd = """
         all_fast_tis.dag_id = ignorable_fast_ti.dag_id 
         AND all_fast_tis.task_id = ignorable_fast_ti.task_id 
         AND all_fast_tis.run_id = ignorable_fast_ti.run_id
-    ) WHERE ignorable_fast_ti.dag_id IS NULL AND current_duration < (0.8 * avg_duration));
+    ) WHERE ignorable_fast_ti.dag_id IS NULL AND avg_duration > 600 AND current_duration < (0.8 * avg_duration));
     """
         # WHERE current_values.current_duration > 1.15 * average_values.avg_duration
 
