@@ -18,12 +18,13 @@ from airflow_utils.bq_utils import (
     run_sql_update,
 )
 from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.misc import run_sub_dag
+from airflow_utils.misc import run_sub_dag_v2, store_variable_current_time
 from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config(__file__)
 if config is None:
     raise Exception("DAG Config not found")
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 
 # AIRFLOW SETUP
@@ -115,10 +116,10 @@ with airflow.DAG(
     )
     """ Task Sensor version of the above python code (_wait_for_partial_repo_metadata)"""
 
-    run_dag_gql_user = run_sub_dag(config["dag_name_gql_user_emails"])
-    run_dag_topics = run_sub_dag(config["dag_name_topic_inference"])
-    run_dag_i12_lang_id = run_sub_dag(config["dag_name_i12_lang_id"])
-    run_dag_devrank_dw_update = run_sub_dag(
+    run_dag_gql_user = run_sub_dag_v2(config["dag_name_gql_user_emails"])
+    run_dag_topics = run_sub_dag_v2(config["dag_name_topic_inference"])
+    run_dag_i12_lang_id = run_sub_dag_v2(config["dag_name_i12_lang_id"])
+    run_dag_devrank_dw_update = run_sub_dag_v2(
         config["dag_name_devrank_bonuses"], conf={"is_daily": False}, sync=False
     )
 
@@ -135,9 +136,10 @@ with airflow.DAG(
             >> run_sql_delete_internal(table_name="source_recles", not_found_ok=True, config=config)
             >> run_sql_update(query_name="monitoring_github_commits", **current_config)
             >> run_sql_update(query_name="source_recles", **internal_config)
-            >> run_sub_dag(
+            >> run_sub_dag_v2(
                 config["dag_name_recles"],
                 trigger_run_id="{{ task_instance.xcom_pull(task_ids='recles.recles_run_id') }}",
+                caller_task_group="recles",
             )
         )  # type: ignore
         task_groups[taskg.group_id] = taskg
@@ -200,7 +202,11 @@ with airflow.DAG(
                 query_name="github_trending_star_growth_percentiles", **internal_config
             )
             >> run_sql_insert(query_name="github_commits_first", **internal_config)
-            >> run_sub_dag(config["dag_name_serving_prod_weekly_update"], poke_interval=60 * 2)
+            >> run_sub_dag_v2(
+                config["dag_name_serving_prod_weekly_update"],
+                caller_task_group="bq_final",
+                poke_interval=60 * 2,
+            )
         )  # type: ignore
         # expect user scoring to go here
         task_groups[taskg.group_id] = taskg
@@ -235,4 +241,8 @@ with airflow.DAG(
     )  # type: ignore
 
     # Finally, trigger DevRank's master DAG asynchronously
-    task_groups["bq_final"] >> run_dag_devrank_dw_update  # type: ignore
+    (
+        task_groups["bq_final"]
+        >> run_dag_devrank_dw_update
+        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
+    )  # type: ignore

@@ -10,12 +10,15 @@ from airflow.utils.trigger_rule import TriggerRule
 from airflow_utils.bq_utils import run_sql_insert, run_sql_update
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.gcp_admin_utils import populate_queue_generic
-from airflow_utils.misc import CR_PSK, run_sub_dag
+from airflow_utils.misc import CR_PSK, run_sub_dag_v2, store_variable_current_time
 from airflow_utils.skip_utils import skip_if_specified
 
 TR_ALL_SUCCESS = TriggerRule.ALL_SUCCESS
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 # AIRFLOW SETUP
 OWNER = "ML team"
@@ -75,7 +78,11 @@ with airflow.DAG(
 
         # pylint: disable=expression-not-assigned
         (
-            run_sub_dag(config["dag_name_devrank"], trigger_rule=TR_ALL_SUCCESS)
+            run_sub_dag_v2(
+                config["dag_name_devrank"],
+                caller_task_group="run_devrank",
+                trigger_rule=TR_ALL_SUCCESS,
+            )
             >> run_sql_insert(query_name="detail_devrank_repos", **kwargs)
             >> run_sql_insert(query_name="detail_devrank_users", **kwargs)
             >> update_dates
@@ -85,7 +92,7 @@ with airflow.DAG(
             # For the time being there isn't and so we group the task with the
             # pure DevRank calculation.
             >> run_sql_update(query_name="current_devrank_repos", **kwargs)
-        )
+        )  # type: ignore
 
         # Below is the table that is used to save on calculation costs of user degrees
         # in Explain-my-DevRank queries
@@ -94,7 +101,7 @@ with airflow.DAG(
             query_name="devrank_current_stars_by_lang",
             config=config,
             trigger_rule=TR_ALL_SUCCESS,
-        )  # NB: depends on devrank.dates and _internal.devrank_authorship_by_repo
+        )  # type: ignore NB: depends on devrank.dates and _internal.devrank_authorship_by_repo
 
         task_groups[taskg.group_id] = taskg
 
@@ -108,7 +115,7 @@ with airflow.DAG(
         (
             run_sql_insert(dataset="_internal", query_name="prs_scanned_for_devrank", **kwargs)
             >> run_sql_insert(dataset="devrank", query_name="pr_bonuses", **kwargs)
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="update_serving_prod") as taskg:
@@ -139,7 +146,7 @@ with airflow.DAG(
                 run_sql_update(query_name="devrank_current_users_repo_contribs", **kwargs)
                 >> run_sql_update(query_name="devrank_user_timeseries", **kwargs)
             ),
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="update_notifications") as taskg:
@@ -156,7 +163,7 @@ with airflow.DAG(
                 params={"psk": CR_PSK, "source_table": "quine.notifications_devrank_deltas"},
                 config=config,
             )
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     select_branch = BranchPythonOperator(
@@ -174,13 +181,13 @@ with airflow.DAG(
     # --------------------
 
     # pylint: disable=expression-not-assigned
-    get_daily_flag_from_conf() >> select_branch >> [devrank_dummy, bonuses_dummy]
+    get_daily_flag_from_conf() >> select_branch >> [devrank_dummy, bonuses_dummy]  # type: ignore
 
     # pylint: disable=pointless-statement
-    devrank_dummy >> task_groups["run_devrank"]
+    devrank_dummy >> task_groups["run_devrank"]  # type: ignore
 
     # pylint: disable=pointless-statement
-    bonuses_dummy >> task_groups["update_bonuses"]
+    bonuses_dummy >> task_groups["update_bonuses"]  # type: ignore
 
     # pylint: disable=expression-not-assigned
     # Common to both branches
@@ -197,4 +204,5 @@ with airflow.DAG(
         )
         >> task_groups["update_serving_prod"]
         >> task_groups["update_notifications"]
-    )
+        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
+    )  # type: ignore

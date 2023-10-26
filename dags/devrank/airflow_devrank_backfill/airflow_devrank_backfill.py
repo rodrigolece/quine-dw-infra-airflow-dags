@@ -12,11 +12,14 @@ from airflow_utils.gcp_admin_utils import (
     purge_queue_for_job,
     resize_pool,
 )
-from airflow_utils.misc import CR_PSK, make_sleep_task
+from airflow_utils.misc import CR_PSK, make_sleep_task, store_variable_current_time
 from airflow_utils.skip_utils import skip_if_specified
 
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 # AIRFLOW SETUP
 OWNER = "ML team"
@@ -25,8 +28,8 @@ RETRY_DELAY = datetime.timedelta(minutes=10)
 SKIPPED_AS_SUCCESS = False  # Not used
 
 
-NODES_NUMBER = 3
-PODS_NUMBER = 3
+NODES_NUMBER = 1
+PODS_NUMBER = 1
 
 
 with airflow.DAG(
@@ -100,5 +103,6 @@ with airflow.DAG(
         >> await_queue
         >> delete_rs
         >> resize_pool("down", config["node_pool"], to_size=0, config=config)
+        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
         # >> run_sql_insert(dataset="devrank", query_name="postprocess_results", config=config)
-    )
+    )  # type: ignore

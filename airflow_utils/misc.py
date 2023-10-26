@@ -5,7 +5,10 @@ from typing import Dict, Optional
 from airflow.operators.bash import BashOperator
 from airflow.operators.trigger_dagrun import TriggerDagRunOperator
 from airflow.providers.github.operators.github import GithubOperator
+from airflow.sensors.python import PythonSensor
 from airflow.utils.trigger_rule import TriggerRule
+from airflow.decorators import task, task_group
+from airflow.models import Variable
 
 TR_NONE_FAILED = TriggerRule.NONE_FAILED
 
@@ -122,6 +125,117 @@ def run_sub_dag(
         trigger_rule=trigger_rule,
         **kwargs,
     )
+
+
+def run_sub_dag_v2(
+    trigger_dag_id: str,
+    sync: bool = True,
+    caller_task_group: str = "",
+    poke_interval: int = 300,
+    retries: int = 0,
+    timeout: int = 3600 * 24,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
+    **kwargs,
+):
+    """
+    Trigger a sub DAG
+
+    Arguments
+    ----------
+    trigger_dag_id: str
+        The name of the sub-dag
+    sync: bool
+        Whether to wait for completion (sync=True, default) or to continue flow asynchronously.
+    caller_task_group: str
+        The name of the current TaskGroup from which this operator is called. Leave blank if the
+        operator is called without a TaskGroup, as is typically the case. This is only relevant
+        if `sync=True`, otherwise it's ignored.
+    poke_interval: int
+        How often to check if the sub DAG has completed
+    retries: int
+        Highly recommended this is left at the default value (0). Trying to run a sub DAG multiple
+        times can cause problems
+    """
+
+    def _dag_run_factory():
+        """Create an async DagRunOperator with the spec given by the external kwargs"""
+        return TriggerDagRunOperator(
+            task_id=trigger_dag_id,
+            trigger_dag_id=trigger_dag_id,
+            wait_for_completion=False,  # always False, we use `wait_for_sub_dag` now.
+            poke_interval=poke_interval,
+            retries=retries,
+            trigger_rule=trigger_rule,
+            **kwargs,
+        )
+
+    if sync:
+        # Create a task group of the DAG run and a second task to wait for the
+        # "finish" variable to be created (at the end of the DAG run)
+        parent_task_group = f"{caller_task_group}." if caller_task_group else ""
+        short_name = trigger_dag_id.replace("env_prod_", "").replace("env_dev_", "")
+
+        @task_group(group_id=short_name)
+        def tg1():
+            dag_run = _dag_run_factory()
+            wait_for_dag = wait_for_sub_dag(
+                trigger_dag_id,
+                dagrun_task_id=f"{parent_task_group}{short_name}.{trigger_dag_id}",
+                poke_interval=poke_interval,
+                retries=retries,
+                timeout=timeout,
+                trigger_rule=trigger_rule,
+            )
+            dag_run >> wait_for_dag  # type: ignore
+
+        return tg1()
+    else:
+        # Simply create a task corr. to the TriggerDagRunOperator
+        return _dag_run_factory()
+
+
+def wait_for_sub_dag(
+    trigger_dag_id: str,
+    dagrun_task_id: str,
+    variable_name: Optional[str] = None,
+    poke_interval: int = 300,
+    timeout: int = 3600 * 24,
+    retries: int = 0,
+    trigger_rule: TriggerRule = TR_NONE_FAILED,
+    **kwargs,
+):
+    def _wait_for_subdag(variable_name: str, dag_datetime: str) -> bool:
+        """Await the gql_repo_metadata subtask to complete the recent new/changed repo scrape."""
+        finish_datetime = Variable.get(variable_name, "2000-01-01T00:00:00.000000")
+        print(f"most recent subdag finish datetime: {finish_datetime}")
+        print(f"current task run datetime: {dag_datetime}")
+        return finish_datetime > dag_datetime
+
+    variable_name = f"finished_dag_{trigger_dag_id}" if variable_name is None else variable_name
+    wait_for_dag_var = PythonSensor(
+        task_id=f"wait_for_var_{trigger_dag_id}",
+        poke_interval=poke_interval,
+        timeout=timeout,
+        mode="reschedule",
+        python_callable=_wait_for_subdag,
+        op_kwargs={
+            "variable_name": variable_name,
+            "dag_datetime": f"{{{{ dag_run.get_task_instance('{dagrun_task_id}').start_date | ts }}}}",
+        },
+        trigger_rule=trigger_rule,
+        retries=retries,
+    )
+    return wait_for_dag_var
+
+
+def store_variable_current_time(variable_name: str, task_id: Optional[str] = None):
+    task_id = f"varstore_{variable_name}" if task_id is None else task_id
+
+    @task(task_id=task_id, provide_context=True)
+    def _store_variable(**kwargs):
+        Variable.set(variable_name, datetime.datetime.utcnow().isoformat())
+
+    return _store_variable()  # instantiate the operator at return time for consistent "API"
 
 
 def get_inversed_now_timestamp() -> int:

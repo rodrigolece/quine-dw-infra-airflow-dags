@@ -3,6 +3,7 @@ from airflow.operators.email_operator import EmailOperator
 
 
 def build_html_template(
+        title: str,
         subtitle: str,
         content: str,
         gif_url: str = "https://media0.giphy.com/media/icUEIrjnUuFCWDxFpU/giphy.gif?cid=20eb4e9dnmzxxdju29eimk837mas1ltaaelzwd8xwgrs1w97&rid=giphy.gif&ct=g"
@@ -127,7 +128,7 @@ max-width: 100%;" title="Image" width="480"/></div>
 <tr>
 <td class="pad" style="width:100%;text-align:center;">
 <h1 style="margin: 0; color: #555555; font-size: 23px; font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; line-height: 120%; text-align: center; direction: ltr; font-weight: 700; 
-letter-spacing: normal; margin-top: 0; margin-bottom: 0;"><span class="tinyMce-placeholder">DW Airflow notification</span></h1>
+letter-spacing: normal; margin-top: 0; margin-bottom: 0;"><span class="tinyMce-placeholder">{title}</span></h1>
 <h2 style="margin: 0; color: #555555; font-size: 18px; font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; line-height: 120%; text-align: center; direction: ltr; font-weight: 700; letter-spacing: normal; margin-top: 10px; margin-bottom: 0;"><span class="tinyMce-placeholder">{subtitle}</span></h2>
 </td>
 </tr>
@@ -203,12 +204,14 @@ def send_email(
         email_subject: str,
         task_id_suffix: str,
         subtitle: str = "",
-        trigger_rule: str = "all_success"
+        title: str = "DW Airflow notification",
+        trigger_rule: str = "all_success",
+        gif_url: str = "https://media0.giphy.com/media/icUEIrjnUuFCWDxFpU/giphy.gif?cid=20eb4e9dnmzxxdju29eimk837mas1ltaaelzwd8xwgrs1w97&rid=giphy.gif&ct=g"
 ):
     return EmailOperator(
         task_id=f"send_email_{task_id_suffix}",
         to=recipients,
         subject=email_subject,
-        html_content=build_html_template(email_message, subtitle),
+        html_content=build_html_template(title, subtitle, email_message, gif_url),
         trigger_rule=trigger_rule
     )

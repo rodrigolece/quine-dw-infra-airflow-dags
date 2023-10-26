@@ -15,9 +15,12 @@ from airflow_utils.bq_utils import (
 )
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.skip_utils import skip_if_specified
-from airflow_utils.misc import run_sub_dag
+from airflow_utils.misc import run_sub_dag_v2, store_variable_current_time
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
+
 get_table_num_rows_wcfg = partial(get_table_num_rows, config=config)
 
 alert_email_recipients = config["alert_emails_csv"].split(",")
@@ -63,6 +66,8 @@ def continue_if_nrows_not_empty(prs_table_nrows):
     return inner_fn
 
 
+store_var_finish_time = store_variable_current_time(f"finished_dag_{config['dag_name']}")
+
 # =======================================================================================
 
 data_new_quine_users_pr_dump_nrows = "{{ task_instance.xcom_pull(task_ids='cr_bq_numrows-temp.quine_users_new_text_for_pr_inference') }}"
@@ -96,7 +101,7 @@ with airflow.DAG(
             dataset="temp", table_name="quine_users_new_text_for_pr_inference"
         )
         >> skip_if_no_new_prs
-        >> run_sub_dag(
+        >> run_sub_dag_v2(
             config["dag_name_pr_dumptruck"],
             conf={
                 "dumptruck_from_dataset": "temp",
@@ -111,6 +116,9 @@ with airflow.DAG(
             doc_md_addl="Load issue dumptruck Data",
         )
         >> run_sql_insert_wcfg("scraper", "github_pr_embeddings_irreg")
-    )
+        >> store_var_finish_time
+    )  # type: ignore
 
-    skip_if_no_new_prs >> DummyOperator(task_id="No_new_PRs_dummy_op")
+    (
+        skip_if_no_new_prs >> DummyOperator(task_id="No_new_PRs_dummy_op") >> store_var_finish_time
+    )  # type: ignore

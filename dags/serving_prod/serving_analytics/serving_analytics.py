@@ -6,8 +6,12 @@ from airflow.utils.task_group import TaskGroup
 from airflow_utils.bq_utils import run_sql_update
 from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.skip_utils import skip_if_specified
+from airflow_utils.misc import store_variable_current_time
 
 config = get_dag_config(__file__)
+if config is None:
+    raise Exception("DAG Config not found")
+
 alert_email_recipients = config["alert_emails_csv"].split(",")
 # AIRFLOW SETUP
 OWNER = "ML team"
@@ -44,7 +48,7 @@ with airflow.DAG(
             >> run_sql_update(query_name="_github_topic_aggregates_by_author", **kwargs)
             >> run_sql_update(query_name="_quine_topic_repo_prevalence", **kwargs)
             >> run_sql_update(query_name="current_github_repos", **kwargs)
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="main_tables") as taskg:
@@ -56,7 +60,7 @@ with airflow.DAG(
             >> run_sql_update(query_name="github_repo_users", **kwargs)
             >> run_sql_update(query_name="github_users", **kwargs)
             >> run_sql_update(query_name="github_users_denorm", **kwargs)
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     with TaskGroup(group_id="auxiliary_tables2") as taskg:
@@ -80,7 +84,7 @@ with airflow.DAG(
             >> run_sql_update(query_name="_library_user_metrics_per_client", **kwargs)
             # depends on _library_user_stats_per_library
             >> run_sql_update(query_name="_library_user_metrics_per_library", **kwargs)
-        )
+        )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
     # TASK SCHEDULE GRAPH
@@ -92,4 +96,5 @@ with airflow.DAG(
         >> task_groups["main_tables"]
         >> task_groups["auxiliary_tables2"]
         >> task_groups["library_tables"]
-    )
+        >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
+    )  # type: ignore
