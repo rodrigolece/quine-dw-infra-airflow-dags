@@ -375,16 +375,6 @@ with DAG(
         provide_context=True
     )
 
-    # ti.xcom_push(key="problematic_tasks", value=json.dumps(to_alert_problematic_tasks))
-    # problematic_tasks_str = "{{ task_instance.xcom_pull(key='execution_supervisor_problematic_tasks') }}"
-
-    # task_instance = get_current_context()["task_instance"]
-    # problematic_tasks_str = task_instance.xcom_pull(key="execution_supervisor_problematic_tasks")
-    #
-    # print(f"problematic_tasks_str: {problematic_tasks_str}")
-    # # ti.xcom_push(key="execution_supervisor_problematic_tasks",
-    # #              value=json.dumps(to_alert_problematic_tasks))
-
     @task(task_id=f"send_problematic_tasks_email")
     def send_problematic_tasks_email():
         current_ctx = get_current_context()
