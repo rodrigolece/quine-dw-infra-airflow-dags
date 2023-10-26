@@ -2,28 +2,29 @@
 #
 # How it works:
 #
-# 0) get list of all (ignorable) problematic run ids in the last 30 days from XCOM
-#    (we name this `tracked_tasks`)
-# 1) get all tasks that took longer than last month's average + 15%
-#   (avg without list of run_ids at 0)
-# 2) for each task in 1), look in `tracked_tasks`.
-#   2.0) If we don't have an entry in tracked_tasks, send email alert and add an entry
+# 0) get list of all (ignorable) problematic run ids in the last 60 days from Airflow variables
+#    (we name this `too_lazy_or_too_speedy_tis`)
+# 1) get all tasks that took less or more than last month's average +- 20%
+#   (avg is computed while excluding list of run_ids at 0)
+# 2) for each task in 1), look in `too_lazy_or_too_speedy_tis`.
+#   2.0) If we don't have an entry in too_lazy_or_too_speedy_tis, send email alert and add an entry
 #   2.1) If we do have an entry:
 #       2.1.0) if last_alerted_run_id is different from our run_id, send alert, replace
 #             last_alerted_run_id with our run_id, update other fields
-#       2.1.0) if it's the same run_id, send an alert if alert_sent_date > 24h. Otherwise, ignore
+#       2.1.1) if it's the same run_id, send an alert if alert_sent_date > 24h. Otherwise, ignore
 #             (so we don't spam for nothing)
+#       2.1.3) If an email needs to be sent, add this run_id and its date to `ignorable_run_id_and_date_in_last_60_days`
+#       2.1.4) Remove any entry that's older than 60 days from `ignorable_run_id_and_date_in_last_60_days`
 
 import datetime
 import json
 import time
 from dataclasses import dataclass
-from airflow.operators.python import BranchPythonOperator, get_current_context
-from typing import List, Tuple, Literal, Optional
+from airflow.operators.python import get_current_context
+from typing import List, Tuple, Optional
 from airflow import DAG
 from airflow.decorators import task
 from airflow.models import Variable
-from airflow.operators.empty import EmptyOperator
 from airflow.operators.python import PythonOperator
 from airflow.utils.session import provide_session
 from airflow_utils.dag_configs import get_dag_config
@@ -43,7 +44,7 @@ class ProblematicTaskInstance:
     dag_id: str
     task_id: str
     run_id: str
-    ignorable_run_ids_in_last_30_days: List[str]
+    ignorable_run_ids_in_last_60_days: List[str]
     last_acknowledged_problematic_run_id: Optional[str]
 
 
@@ -53,16 +54,15 @@ class ProblematicTaskInstanceWithDurations(ProblematicTaskInstance):
     average_duration: int
 
 
-# VALUES ('env_prod_issues_prs_daily', 'env_prod_subtask_gql_issue_node_ids', 'scheduled__2023-10-19T08:00:00+00:00'), ('env_prod_issues_prs_daily', 'env_prod_subtask_gql_issue_node_ids', 'scheduled__2023-10-19T08:00:00+00:00')
 sql_cmd = """
     WITH ignorable_slow_ti AS (
         SELECT * FROM (
-            VALUES ('env_prod_issues_prs_daily', 'env_prod_subtask_gql_issue_node_ids', 'scheduled__2023-10-19T08:00:00+00:00'), ('env_prod_issues_prs_daily', 'env_prod_subtask_gql_issue_node_ids', 'scheduled__2023-10-19T08:00:00+00:00')
+            VALUES {too_slow_ignorable_tasks}
         ) AS t ("dag_id", "task_id", "run_id")
     ),
     ignorable_fast_ti AS (
         SELECT * FROM (
-            VALUES ('env_prod_issues_prs_daily', 'env_prod_subtask_gql_issue_node_ids', 'scheduled__2023-10-19T08:00:00+00:00'), ('env_prod_issues_prs_daily', 'env_prod_subtask_gql_issue_node_ids', 'scheduled__2023-10-19T08:00:00+00:00')
+            VALUES {too_fast_ignorable_tasks}
         ) AS t ("dag_id", "task_id", "run_id")
     )
     (SELECT 
@@ -78,7 +78,7 @@ sql_cmd = """
             SELECT 
                 dag_id, task_id, AVG(duration) AS avg_duration
             FROM task_instance 
-            WHERE 
+            WHERE
                 start_date < (current_date - interval '60' day) 
                 AND state = 'success' 
             GROUP BY "dag_id", "task_id"
@@ -95,7 +95,7 @@ sql_cmd = """
         AND all_slow_tis.task_id = ignorable_slow_ti.task_id 
         AND all_slow_tis.run_id = ignorable_slow_ti.run_id
     ) WHERE ignorable_slow_ti.dag_id IS NULL AND current_duration > (1.2 * avg_duration))
-    UNION (SELECT 
+    UNION (SELECT
         all_fast_tis.dag_id as dag_id,
         all_fast_tis.task_id AS task_id,
         all_fast_tis.run_id AS run_id,
@@ -143,7 +143,7 @@ sql_cmd = """
 with DAG(
         dag_id=config["dag_name"],
         max_active_runs=1,
-        start_date=datetime.datetime(2023, 3, 6),
+        start_date=datetime.datetime(2023, 10, 25),
         schedule_interval=None,
         default_args={
             "owner": OWNER,
@@ -176,20 +176,18 @@ with DAG(
                 previous_too_slow_tasks.append(ProblematicTaskInstance(
                     dag_id=task_key.split("#")[0],
                     task_id=task_key.split("#")[1],
-                    run_id=old_raw_storage[task_key]["last_alerted_run_id"],
-                    ignorable_run_ids_in_last_30_days=old_raw_storage[task_key][
-                        "ignorable_run_ids_in_last_30_days"],
-                    last_acknowledged_problematic_run_id=old_raw_storage[task_key][
+                    run_id=old_raw_storage["too_slow"][task_key]["last_alerted_run_id"],
+                    ignorable_run_ids_in_last_60_days=list(map(lambda a: a["run_id"], old_raw_storage["too_slow"][task_key]["ignorable_run_id_and_date_in_last_60_days"])),
+                    last_acknowledged_problematic_run_id=old_raw_storage["too_slow"][task_key][
                         "last_acknowledged_problematic_run_id"]
                 ))
             for task_key in old_raw_storage["too_fast"].keys():
                 previous_too_fast_tasks.append(ProblematicTaskInstance(
                     dag_id=task_key.split("#")[0],
                     task_id=task_key.split("#")[1],
-                    run_id=old_raw_storage[task_key]["last_alerted_run_id"],
-                    ignorable_run_ids_in_last_30_days=old_raw_storage[task_key][
-                        "ignorable_run_ids_in_last_30_days"],
-                    last_acknowledged_problematic_run_id=old_raw_storage[task_key][
+                    run_id=old_raw_storage["too_fast"][task_key]["last_alerted_run_id"],
+                    ignorable_run_ids_in_last_60_days=list(map(lambda a: a["run_id"], old_raw_storage["too_fast"][task_key]["ignorable_run_id_and_date_in_last_60_days"])),
+                    last_acknowledged_problematic_run_id=old_raw_storage["too_fast"][task_key][
                         "last_acknowledged_problematic_run_id"]
                 ))
 
@@ -223,8 +221,10 @@ with DAG(
                     if "last_acknowledged_problematic_run_id" not in old_storage[task_key]:
                         old_storage[task_key]["last_acknowledged_problematic_run_id"] = None
                     # keep track of this run id, so we don't count it in when computing averages
-                    old_storage[task_key]["ignorable_run_ids_in_last_30_days"].append(
-                        problematic_ti.run_id)
+                    old_storage[task_key]["ignorable_run_id_and_date_in_last_60_days"].append({
+                        "run_date": time.time(),
+                        "run_id": problematic_ti.run_id
+                    })
                     too_slow_tasks.append(problematic_ti)
             else:
                 # completely new problematic DAG here
@@ -233,35 +233,35 @@ with DAG(
                 old_storage[task_key] = {
                     "alert_sent_date": current_time,
                     "last_alerted_run_id": problematic_ti.run_id,
-                    "ignorable_run_ids_in_last_30_days": [problematic_ti.run_id],
-                    "last_acknowledged_problematic_run_id": []
+                    "ignorable_run_id_and_date_in_last_60_days": [{
+                        "run_date": time.time(),
+                        "run_id": problematic_ti.run_id
+                    }],
+                    "last_acknowledged_problematic_run_id": None
                 }
                 if "last_acknowledged_problematic_run_id" not in old_storage[task_key]:
                     old_storage[task_key]["last_acknowledged_problematic_run_id"] = None
 
-            # send_alert(too_slow_text, problematic_ti))
-            too_slow_tasks.append(problematic_ti)
-        # TODO: remove TIs older than 60 days from old_storage
-
-        # print(f"SENDING ALERT: {alert_text} for dag_id: {problematic_ti.dag_id}, "
-        #       f"task_id: {problematic_ti.task_id}, "
-        #       f"run_id: {problematic_ti.run_id}"
-        #       )
+            # remove TIs older than 60 days from old_storage
+            old_storage[task_key]["ignorable_run_id_and_date_in_last_60_days"] = [
+                old_run for old_run in old_storage[task_key]["ignorable_run_id_and_date_in_last_60_days"] if current_time - old_run["run_date"] < 60 * one_day_in_seconds
+            ]
 
         print(f"returning problematic tasks: {too_slow_tasks}")
         # It's actually the new storage new. Don't shoot (:
         return too_slow_tasks, old_storage
 
-    def build_email_body(too_slow_tasks: List[ProblematicTaskInstanceWithDurations]) -> str:
+    def build_email_body(base_url: str, tasks: List[ProblematicTaskInstanceWithDurations]) -> str:
         list_of_tasks_strs = []
-        for task in too_slow_tasks:
+        for task in tasks:
+            print(f"EMAIL LINK: {base_url}/dags/{task.dag_id}/grid")
             list_of_tasks_strs.append(f"""
 <h3>{task.task_id}</h3>
 <div>
-    <br>👉DAG: <a href="{{ conf.get('webserver', 'BASE_URL') }}/dags/{task.dag_id}/grid">Link</a>👈
-    <br>⏱️ Average execution time in last 60 days: {task.average_duration}s
-    <br>⏱️ Current execution time: {task.current_duration}s
-    <br>🪪 Run id: {task.run_id}
+    <br>👉 <b>DAG</b>: {task.dag_id} <a href="{base_url}/dags/{task.dag_id}/grid">Link</a>👈
+    <br>⏱️ <b>Average execution time in last 60 days</b>: {str(datetime.timedelta(seconds=task.average_duration)).split(".")[0]}
+    <br>⏱️ <b>Current execution time</b>: {str(datetime.timedelta(seconds=task.current_duration)).split(".")[0]}
+    <br>🪪 <b>Run id</b>: {task.run_id}
 </div>
 """)
         return '\n\n'.join(list_of_tasks_strs)
@@ -286,11 +286,6 @@ with DAG(
 
             too_fast_sql_str = ", ".join(too_fast_partial_strs)
         return too_slow_sql_str, too_fast_sql_str
-
-
-    # @task(task_id=f"store_cr_tokens", provide_context=True)
-    # def store_tokens(**kwargs):
-    #     dw_admin_token = kwargs["ti"].xcom_pull(task_ids="get_gcloudrun_dw_admin_token")
 
 
     @provide_session
@@ -332,10 +327,10 @@ with DAG(
                 dag_id=task[0],
                 task_id=task[1],
                 run_id=task[2],
-                average_duration=task[3],
-                current_duration=task[4],
+                current_duration=task[3],
+                average_duration=task[4],
                 # we don't know these yet
-                ignorable_run_ids_in_last_30_days=[],
+                ignorable_run_ids_in_last_60_days=[],
                 last_acknowledged_problematic_run_id=None
             )
             if task[6] == "too_slow":
@@ -346,7 +341,7 @@ with DAG(
                 raise ValueError("Cannot categorize problematic task instance. Expected type "+
                                  "'too_fast' or 'too_slow'. Got: '" + task[6] + "'")
 
-        print("Sending alerts and storing problematic task instances states...")
+        print("Getting and storing problematic task instances states...")
         to_alert_slow_tasks, too_slow_state = get_to_alert_problematic_tasks_and_new_state(
             old_raw_storage["too_slow"], new_too_slow_task_instances
         )
@@ -359,12 +354,13 @@ with DAG(
         too_slow_tasks_dict_list = list(map(lambda a: a.__dict__, to_alert_slow_tasks))
         too_fast_tasks_dict_list = list(map(lambda a: a.__dict__, to_alert_fast_tasks))
 
+        print(f'pushing slow tasks to xcom {json.dumps(too_slow_tasks_dict_list)}')
         # make the list of problematic tasks available to subsequent (send email) tasks
         kwargs['ti'].xcom_push(
             key="execution_supervisor_too_slow_tasks",
             value=json.dumps(too_slow_tasks_dict_list)
         )
-
+        print(f'pushing fast tasks to xcom {json.dumps(too_fast_tasks_dict_list)}')
         kwargs['ti'].xcom_push(
             key="execution_supervisor_too_fast_tasks",
             value=json.dumps(too_fast_tasks_dict_list)
@@ -388,15 +384,22 @@ with DAG(
     # # ti.xcom_push(key="execution_supervisor_problematic_tasks",
     # #              value=json.dumps(to_alert_problematic_tasks))
 
-    @task(task_id=f"send_too_slow_email")
-    def send_too_slow_email():
-        task_instance = get_current_context()["task_instance"]
+    @task(task_id=f"send_problematic_tasks_email")
+    def send_problematic_tasks_email():
+        current_ctx = get_current_context()
+        task_instance = current_ctx["task_instance"]
+        conf = current_ctx["conf"]
+        base_url = conf.get('webserver', 'BASE_URL')
+        print(base_url)
         too_slow_tasks_str = task_instance.xcom_pull(key="execution_supervisor_too_slow_tasks")
         too_fast_tasks_str = task_instance.xcom_pull(key="execution_supervisor_too_fast_tasks")
         too_slow_tasks: List[ProblematicTaskInstanceWithDurations] = []
         too_fast_tasks: List[ProblematicTaskInstanceWithDurations] = []
         too_slow_tasks_raw = json.loads(too_slow_tasks_str)
         too_fast_tasks_raw = json.loads(too_fast_tasks_str)
+
+        print(f"raw too_slow_tasks from xcom: {too_slow_tasks_str}")
+        print(f"raw too_fast_tasks from xcom: {too_fast_tasks_str}")
 
         for tst in too_slow_tasks_raw:
             problematic_task = ProblematicTaskInstanceWithDurations(**tst)
@@ -406,14 +409,14 @@ with DAG(
             problematic_task = ProblematicTaskInstanceWithDurations(**tft)
             too_fast_tasks.append(problematic_task)
 
-        print(f"too_slow_tasks: {too_slow_tasks}")
-        print(f"too_fast_tasks: {too_fast_tasks}")
+        print(f"parsed too_slow_tasks from xcom: {too_slow_tasks}")
+        print(f"parsed too_fast_tasks from xcom: {too_fast_tasks}")
 
         if len(too_slow_tasks) > 0:
             send_email(
             # # recipients="dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com",
                 recipients="tudor@quine.sh",
-                email_message=build_email_body(too_slow_tasks=too_slow_tasks),
+                email_message=build_email_body(base_url=base_url, tasks=too_slow_tasks),
                 email_subject=f'🐌 DAG tasks too slow',
                 title="Today in DW's Airflow suboptimal news:",
                 subtitle="🐌 Some DAG tasks are too slow",
@@ -425,33 +428,12 @@ with DAG(
             send_email(
             # # recipients="dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com",
                 recipients="tudor@quine.sh",
-                email_message=build_email_body(too_slow_tasks=too_fast_tasks),
+                email_message=build_email_body(base_url=base_url, tasks=too_fast_tasks),
                 email_subject=f'🤨 DAG tasks suspiciously fast',
                 title="Today in DW's Airflow suboptimal news:",
                 subtitle="🤨 DAG tasks suspiciously fast",
                 task_id_suffix="dags_too_fast",
                 gif_url=TOO_FAST_GIF
             ).execute(dict())
-    #
-    # send_too_slow_dags_email = send_email(
-    #     # recipients="dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com",
-    #     recipients="tudor@quine.sh",
-    #     email_message=build_email_body(too_slow_tasks=too_slow_tasks),
-    #     email_subject=f'🐌 DAG tasks too slow',
-    #     title="Today in DW's Airflow suboptimal news:",
-    #     subtitle="🐌 Some DAG tasks are too slow",
-    #     task_id_suffix="dags_too_slow",
-    #     gif_url=TOO_SLOW_GIF
-    # )
 
-    # send_too_fast_dags_email = send_email(
-    #     recipients="dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com",
-    #     email_message=build_email_body(),
-    #     email_subject=f'🤨 DAG tasks too fast',
-    #     title="Today in DW's Airflow suboptimal news:",
-    #     subtitle="🤨 Some DAG tasks are suspiciously fast",
-    #     task_id_suffix="dags_too_slow",
-    #     gif_url=TOO_FAST_GIF
-    # )
-
-    fetch_too_fast_or_too_slow_tasks >> send_too_slow_email()
+    fetch_too_fast_or_too_slow_tasks >> send_problematic_tasks_email()

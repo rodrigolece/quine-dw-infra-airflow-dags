@@ -84,10 +84,9 @@ def check_dag_config_keys_defined_in_all_envs(env_configs: [dict], config_path: 
 def validate_dag_config_content(doc: dict, config_path: str) -> bool:
     if not doc["envs"]:
         raise ValueError(f"Invalid DAG config. No envs specified. File path: {config_path}")
-    if not doc["envs"]["dev"]:
-        raise ValueError(f"Invalid DAG config. No dev env specified. File path: {config_path}")
-    if not doc["envs"]["prod"]:
-        raise ValueError(f"Invalid DAG config. No prod env specified. File path: {config_path}")
+    if "dev" not in doc["envs"] and "prod" not in doc["envs"]:
+        raise ValueError(f"Invalid DAG config. Neither dev nor prod env specified. "
+                         f"At least one needs to be present. File path: {config_path}")
     check_dag_config_keys_defined_in_all_envs(doc["envs"].values(), config_path)
     return True
 
