@@ -144,7 +144,8 @@ with DAG(
         dag_id=config["dag_name"],
         max_active_runs=1,
         start_date=datetime.datetime(2023, 10, 25),
-        schedule_interval=None,
+        # only run this in prod
+        schedule_interval=config["dag_schedule_interval"] if config["current_env"] == "prod" else None,
         default_args={
             "owner": OWNER,
             "retries": 0,
@@ -152,7 +153,7 @@ with DAG(
             "trigger_rule": "none_failed",
             "email_on_retry": False,
             "email_on_failure": True,
-            "email": None #alert_email_recipients,
+            "email": alert_email_recipients,
         },
 ) as dag:
     def save_subsequent_dags_state(too_slow_state: dict, too_fast_state: dict):
@@ -414,8 +415,7 @@ with DAG(
 
         if len(too_slow_tasks) > 0:
             send_email(
-            # # recipients="dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com",
-                recipients="tudor@quine.sh",
+                recipients="dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com",
                 email_message=build_email_body(base_url=base_url, tasks=too_slow_tasks),
                 email_subject=f'🐌 DAG tasks too slow',
                 title="Today in DW's Airflow suboptimal news:",
@@ -426,8 +426,7 @@ with DAG(
 
         if len(too_fast_tasks) > 0:
             send_email(
-            # # recipients="dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com",
-                recipients="tudor@quine.sh",
+                recipients="dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com",
                 email_message=build_email_body(base_url=base_url, tasks=too_fast_tasks),
                 email_subject=f'🤨 DAG tasks suspiciously fast',
                 title="Today in DW's Airflow suboptimal news:",
