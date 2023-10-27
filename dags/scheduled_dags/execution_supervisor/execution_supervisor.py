@@ -94,7 +94,7 @@ sql_cmd = """
         all_slow_tis.dag_id = ignorable_slow_ti.dag_id 
         AND all_slow_tis.task_id = ignorable_slow_ti.task_id 
         AND all_slow_tis.run_id = ignorable_slow_ti.run_id
-    ) WHERE ignorable_slow_ti.dag_id IS NULL AND current_duration > (1.2 * avg_duration))
+    ) WHERE ignorable_slow_ti.dag_id IS NULL AND current_duration > (1.2 * avg_duration)) AND current_duration > 300
     UNION (SELECT
         all_fast_tis.dag_id as dag_id,
         all_fast_tis.task_id AS task_id,
