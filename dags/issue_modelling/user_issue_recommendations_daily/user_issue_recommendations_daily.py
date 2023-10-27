@@ -91,7 +91,8 @@ def continue_if_nrows_not_empty(prs_table_nrows):
             return "No_new_PRs_dummy_op"
         # run_sub_dag_v2 wraps config["dag_name_pr_dumptruck"] in a TaskGroup
         # The task group's id the actual task's id, but with the env_{env_name}_ prefix removed
-        return config["dag_name_pr_dumptruck"].replace("env_prod_", "").replace("env_dev_", "")
+        tg_name = config["dag_name_pr_dumptruck"].replace("env_prod_", "").replace("env_dev_", "")
+        return f'{tg_name}.{config["dag_name_pr_dumptruck"]}'
 
     return inner_fn
 
