@@ -57,7 +57,9 @@ def continue_if_nrows_not_empty(prs_table_nrows):
         print(f"nrows!!: {prs_table_nrows}")
         if prs_table_nrows == 0:
             return "No_new_PRs_dummy_op"
-        return config["dag_name_pr_dumptruck"]
+        # run_sub_dag_v2 wraps config["dag_name_pr_dumptruck"] in a TaskGroup
+        # The task group's id the actual task's id, but with the env_{env_name}_ prefix removed
+        return config["dag_name_pr_dumptruck"].replace("env_prod_", "").replace("env_dev_", "")
         # dag_run_start_date = context['dag_run'].start_date
         # if dag_run_start_date.weekday() != 0:  # check if Monday
         #     return 'task_a'
