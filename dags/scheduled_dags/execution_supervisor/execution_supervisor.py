@@ -79,7 +79,7 @@ sql_cmd = """
                 dag_id, task_id, AVG(duration) AS avg_duration
             FROM task_instance 
             WHERE
-                start_date < (current_date - interval '60' day) 
+                start_date > (current_date - interval '60' day)
                 AND state = 'success' 
             GROUP BY "dag_id", "task_id"
         ) average_values
@@ -109,7 +109,7 @@ sql_cmd = """
                 dag_id, task_id, AVG(duration) AS avg_duration
             FROM task_instance
             WHERE 
-                start_date < (current_date - interval '60' day) 
+                start_date > (current_date - interval '60' day)
                 AND state = 'success' 
             GROUP BY "dag_id", "task_id"
         ) average_values
