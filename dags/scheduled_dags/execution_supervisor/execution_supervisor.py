@@ -257,9 +257,9 @@ with DAG(
         for task in tasks:
             print(f"EMAIL LINK: {base_url}/dags/{task.dag_id}/grid")
             list_of_tasks_strs.append(f"""
-<h3>{task.task_id}</h3>
+<h3>DAG: {task.dag_id}</h3>
 <div>
-    <br>👉 <b>DAG</b>: {task.dag_id} <a href="{base_url}/dags/{task.dag_id}/grid">Link</a>👈
+    <br>👉 <b>Task</b>: {task.task_id} <a href="{base_url}/dags/{task.dag_id}/grid">Link</a>👈
     <br>⏱️ <b>Average execution time in last 60 days</b>: {str(datetime.timedelta(seconds=task.average_duration)).split(".")[0]}
     <br>⏱️ <b>Current execution time</b>: {str(datetime.timedelta(seconds=task.current_duration)).split(".")[0]}
     <br>🪪 <b>Run id</b>: {task.run_id}
