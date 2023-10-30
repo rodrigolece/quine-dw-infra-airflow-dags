@@ -25,7 +25,7 @@ envs:
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
     var_repo_metadata_1_complete: "env_dev_repo_metadata_q1_completed"
-    alert_emails_csv: alex@quine.sh,tudor@quine.sh,rodrigolece@quine.sh
+    alert_emails_csv: alex@quine.sh,tudor@quine.sh,rodrigo.leal@quine.sh
   prod:
     dag_is_paused_upon_creation: True
     dag_schedule_interval: "0 8 * * 1"
@@ -43,4 +43,4 @@ envs:
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"
     var_repo_metadata_1_complete: "env_prod_repo_metadata_q1_completed"
-    alert_emails_csv: alex@quine.sh,tudor@quine.sh,rodrigolece@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
+    alert_emails_csv: alex@quine.sh,tudor@quine.sh,rodrigo.leal@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
