@@ -19,7 +19,7 @@ envs:
     node_pool: "env-dev-pool-quine-user-commits"
     pods_image_version: latest
     queue_sub_id: "env-dev-user-commit-scrape-sub"
-    queue_details_sub_id: "env-dev-user-commits-specific"
+    queue_details_sub_id: "env-dev-user-commits-specific-sub"
     queue_topic_id: "env-dev-user-commit-scrape"
     alert_emails_csv: alex@quine.sh
   prod:
@@ -33,6 +33,6 @@ envs:
     node_pool: "env-prod-pool-quine-user-commits"
     pods_image_version: latest
     queue_sub_id: "env-prod-user-commit-scrape-sub"
-    queue_details_sub_id: "env-prod-user-commits-specific"
+    queue_details_sub_id: "env-prod-user-commits-specific-sub"
     queue_topic_id: "env-prod-user-commit-scrape"
     alert_emails_csv: alex@quine.sh,rodrigo.leal@quine.sh,tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
