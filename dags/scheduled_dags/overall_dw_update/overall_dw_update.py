@@ -173,6 +173,7 @@ with airflow.DAG(
             >> run_sql_insert(query_name="github_commits_by_repo", **detail_config)
             >> run_sql_insert(query_name="github_commits_by_author", **detail_config)
             >> run_sql_update(query_name="github_commits_daily", **internal_config)
+            >> run_sql_update(query_name="github_user_recles_max", **internal_config)
             >> run_sql_update(query_name="github_repository_num_commits", **internal_config)
             >> run_sql_delete_internal(
                 table_name="last_commits_proc", not_found_ok=True, config=config
