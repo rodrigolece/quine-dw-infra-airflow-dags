@@ -19,13 +19,13 @@ envs:
     node_pool: "env-dev-pool-quine-user-commits"
     pods_image_version: latest
     queue_sub_id: "env-dev-user-commit-scrape-sub"
-    queue_details_sub_id: "env-dev-user-commits-specific"
+    queue_details_sub_id: "env-dev-user-commits-specific-sub"
     queue_topic_id: "env-dev-user-commit-scrape"
     alert_emails_csv: alex@quine.sh
   prod:
     dag_is_paused_upon_creation: True
     dag_catchup: False
-    dag_schedule_interval: "0 * * * *"
+    dag_schedule_interval: "@continuous"
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
@@ -33,6 +33,6 @@ envs:
     node_pool: "env-prod-pool-quine-user-commits"
     pods_image_version: latest
     queue_sub_id: "env-prod-user-commit-scrape-sub"
-    queue_details_sub_id: "env-prod-user-commits-specific"
+    queue_details_sub_id: "env-prod-user-commits-specific-sub"
     queue_topic_id: "env-prod-user-commit-scrape"
     alert_emails_csv: alex@quine.sh,rodrigo.leal@quine.sh,tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com

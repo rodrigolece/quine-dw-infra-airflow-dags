@@ -100,16 +100,16 @@ with airflow.DAG(
             task_id="await_user_has_commit_queue",
             config=config,
         )
+        >> delete_replicaset(
+            display_name=DISPLAY_NAME_1,
+            endpoint=f"/gql-scraper-replicaset/delete/{GQL_SCRAPER_TYPE_1}",
+            config=config,
+        )
         >> await_queue_exhaustion(
             subscription_id=config["queue_details_sub_id"],
             poke_interval=5,
             empty_for=4,
             task_id="await_user_commit_details_queue",
-            config=config,
-        )
-        >> delete_replicaset(
-            display_name=DISPLAY_NAME_1,
-            endpoint=f"/gql-scraper-replicaset/delete/{GQL_SCRAPER_TYPE_1}",
             config=config,
         )
         >> delete_replicaset(
