@@ -6,31 +6,33 @@
 # to the branch it runs on
 # in the Airflow GCS bucket
 
-dag_name: "quine_user_commits_scrape"
+dag_name: "user_commits_scrape"
 envs:
   dev:
     dag_is_paused_upon_creation: True
-    dag_schedule_interval: "30 3 * * *"
+    dag_catchup: False
+    dag_schedule_interval: null
     cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
     node_pool: "env-dev-pool-quine-user-commits"
     pods_image_version: latest
-    queue_sub_id: "env-dev-quine-user-commits-sub"
-    queue_topic_id: "env-dev-quine-user-commits"
-    queue_notification_topic_id: "env-dev-user-app-notifications"
-    alert_emails_csv: alex@quine.sh,rodrigolece@quine.sh
+    queue_sub_id: "env-dev-user-commit-scrape-sub"
+    queue_details_sub_id: "env-dev-user-commits-specific-sub"
+    queue_topic_id: "env-dev-user-commit-scrape"
+    alert_emails_csv: alex@quine.sh
   prod:
     dag_is_paused_upon_creation: True
-    dag_schedule_interval: "0 4 * * *"
+    dag_catchup: False
+    dag_schedule_interval: "0 * * * *"
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"
     node_pool: "env-prod-pool-quine-user-commits"
     pods_image_version: latest
-    queue_sub_id: "env-prod-quine-user-commits-sub"
-    queue_topic_id: "env-prod-quine-user-commits"
-    queue_notification_topic_id: "env-prod-user-app-notifications"
-    alert_emails_csv: alex@quine.sh,rodrigolece@quine.sh,tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
+    queue_sub_id: "env-prod-user-commit-scrape-sub"
+    queue_details_sub_id: "env-prod-user-commits-specific-sub"
+    queue_topic_id: "env-prod-user-commit-scrape"
+    alert_emails_csv: alex@quine.sh,rodrigo.leal@quine.sh,tudor@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com

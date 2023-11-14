@@ -157,12 +157,16 @@ with airflow.DAG(
                 query_name="notifications_devrank_deltas",
                 config=config,
             )
-            >> populate_queue_generic(
-                topic_id=config["queue_notification_topic_id"],
-                endpoint=f"/populate-queue-from-table/generic/{config['queue_notification_topic_id']}",
-                params={"psk": CR_PSK, "source_table": "quine.notifications_devrank_deltas"},
-                config=config,
-            )
+            # ~~~~~~~~ DISABLE QUEUE PUSH - NOTIFICATIONSAPI IS NOT BEING USED ATM ~~~~~~~~~~~~~~~~
+            # See slack https://quine-sh.slack.com/archives/C064GNWB4NM/p1699000652114209
+            # in #notifications_api channel (GP owner)
+            #
+            # >> populate_queue_generic(
+            #     topic_id=config["queue_notification_topic_id"],
+            #     endpoint=f"/populate-queue-from-table/generic/{config['queue_notification_topic_id']}",
+            #     params={"psk": CR_PSK, "source_table": "quine.notifications_devrank_deltas"},
+            #     config=config,
+            # )
         )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
