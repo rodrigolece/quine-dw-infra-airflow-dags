@@ -80,7 +80,7 @@ def get_previous_problematic_tasks(
             fast_muted_tis: List[MutedProblematicTaskInstance] = get_muted_alert_tis(
                 dag_id=dag_id,
                 task_id=task_key,
-                problematic_task_ti_dict=old_raw_storage["too_slow"][task_key]
+                problematic_task_ti_dict=old_raw_storage["too_fast"][task_key]
             )
             previous_too_fast_tasks.append(BaseProblematicTaskInstance(
                 dag_id=dag_id,
