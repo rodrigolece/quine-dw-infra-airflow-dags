@@ -31,6 +31,9 @@ from airflow_utils.dag_configs import get_dag_config
 from airflow_utils.emails import send_email
 from dateutil import parser
 
+from airflow_utils.execution_supervisor import BaseProblematicTaskInstance, \
+    get_previous_problematic_tasks
+
 config = get_dag_config(__file__)
 alert_email_recipients = config["alert_emails_csv"].split(",")
 
@@ -42,18 +45,10 @@ TOO_FAST_GIF = "https://i.giphy.com/media/p26ylSePJM12g/giphy.gif"
 
 
 @dataclass
-class BaseProblematicTaskInstance:
-    dag_id: str
-    task_id: str
-    run_id: str
-    ignorable_run_ids_in_last_60_days: List[str]
-    last_acknowledged_problematic_run_id: Optional[str]
-
-
-@dataclass
 class ProblematicTaskInstanceWithDurations(BaseProblematicTaskInstance):
-    current_duration: int
-    average_duration: int
+    current_duration: float
+    average_duration: float
+    median_duration: float
 
 
 sql_cmd_average_and_current_durations_still_running = """
@@ -86,12 +81,12 @@ last_run_values AS (
     WHERE state = 'running'
 )
 SELECT
-    aggregate_values.dag_id as dag_id,
-    aggregate_values.task_id AS task_id,
+    last_run_values.dag_id as dag_id,
+    last_run_values.task_id AS task_id,
     last_run_values.run_id as run_id,
     last_run_values.current_duration as current_duration,
-    aggregate_values.avg_duration,
-    aggregate_values.median_duration
+    CASE WHEN aggregate_values.avg_duration IS NULL THEN last_run_values.current_duration ELSE aggregate_values.avg_duration END AS avg_duration,
+    CASE WHEN aggregate_values.median_duration IS NULL THEN last_run_values.current_duration ELSE aggregate_values.median_duration END AS median_duration
 FROM
 last_run_values
   LEFT JOIN aggregate_values ON (
@@ -103,7 +98,7 @@ last_run_values
 sql_cmd_average_and_last_duration_finished_running = """
 WITH previous_problematic_tis AS (
         SELECT * FROM (
-            VALUES {fast_tasks_sql_str}
+            VALUES {ignorable_fast_tis}
         ) AS t ("dag_id", "task_id", "run_id")
     ),
 last_60_days_valid_tis AS (
@@ -151,8 +146,7 @@ aggregate_values
     aggregate_values.dag_id = last_run_values.dag_id
     AND aggregate_values.task_id = last_run_values.task_id
 );
-
-""",
+"""
 
 # Get a list of all previous rescheduled runs
 # - the final list includes a median and an average execution time
@@ -233,36 +227,6 @@ with DAG(
         Variable.set(PROBLEMATIC_TIS_VAR_NAME, json.dumps(new_state))
 
 
-    def get_previous_problematic_tasks(
-            old_raw_storage: dict
-    ) -> Tuple[List[BaseProblematicTaskInstance], List[BaseProblematicTaskInstance]]:
-        previous_too_slow_tasks: List[BaseProblematicTaskInstance] = []
-        previous_too_fast_tasks: List[BaseProblematicTaskInstance] = []
-        print("Old raw storage:")
-        print(json.dumps(old_raw_storage))
-        if old_raw_storage is not None:
-            for task_key in old_raw_storage["too_slow"].keys():
-                previous_too_slow_tasks.append(BaseProblematicTaskInstance(
-                    dag_id=task_key.split("#")[0],
-                    task_id=task_key.split("#")[1],
-                    run_id=old_raw_storage["too_slow"][task_key]["last_alerted_run_id"],
-                    ignorable_run_ids_in_last_60_days=list(map(lambda a: a["run_id"], old_raw_storage["too_slow"][task_key]["ignorable_run_id_and_date_in_last_60_days"])),
-                    last_acknowledged_problematic_run_id=old_raw_storage["too_slow"][task_key][
-                        "last_acknowledged_problematic_run_id"]
-                ))
-            for task_key in old_raw_storage["too_fast"].keys():
-                previous_too_fast_tasks.append(BaseProblematicTaskInstance(
-                    dag_id=task_key.split("#")[0],
-                    task_id=task_key.split("#")[1],
-                    run_id=old_raw_storage["too_fast"][task_key]["last_alerted_run_id"],
-                    ignorable_run_ids_in_last_60_days=list(map(lambda a: a["run_id"], old_raw_storage["too_fast"][task_key]["ignorable_run_id_and_date_in_last_60_days"])),
-                    last_acknowledged_problematic_run_id=old_raw_storage["too_fast"][task_key][
-                        "last_acknowledged_problematic_run_id"]
-                ))
-
-        return previous_too_slow_tasks, previous_too_fast_tasks
-
-
     def get_to_alert_problematic_tasks_and_new_state(
             old_storage: dict, new_problematic_task_instances: List[ProblematicTaskInstanceWithDurations]
     ) -> Tuple[List[ProblematicTaskInstanceWithDurations], dict]:
@@ -328,8 +292,9 @@ with DAG(
 <h3>DAG: {task.dag_id}</h3>
 <div>
     <br>👉 <b>Task</b>: {task.task_id} <a href="{base_url}/dags/{task.dag_id}/grid">Link</a>👈
-    <br>⏱️ <b>Average execution time in last 60 days</b>: {str(datetime.timedelta(seconds=task.average_duration)).split(".")[0]}
     <br>⏱️ <b>Current execution time</b>: {str(datetime.timedelta(seconds=task.current_duration)).split(".")[0]}
+    <br>⏱️ <b>Median execution time in last 60 days</b>: {str(datetime.timedelta(seconds=task.median_duration)).split(".")[0]}
+    <br>⏱️ <b>Average execution time in last 60 days</b>: {str(datetime.timedelta(seconds=task.average_duration)).split(".")[0]}
     <br>🪪 <b>Run id</b>: {task.run_id}
 </div>
 """)
@@ -400,11 +365,20 @@ with DAG(
                         run_id=mixed_task.run_id,
                         ignorable_run_ids_in_last_60_days=mixed_task.ignorable_run_ids_in_last_60_days,
                         last_acknowledged_problematic_run_id=mixed_task.last_acknowledged_problematic_run_id,
+                        current_duration=rescheduled_task.current_duration,
                         average_duration=rescheduled_task.average_duration,
-                        current_duration=rescheduled_task.current_duration
+                        median_duration=rescheduled_task.median_duration
                     )
                     processed_tasks.append(processed_task)
                     is_rescheduled_task = True
+                    if processed_task.dag_id is None:
+                        print('processed_task: ')
+                        print(processed_task)
+                        print('mixed_task: ')
+                        print(mixed_task)
+                        print('rescheduled task: ')
+                        print(rescheduled_task)
+                        print("ALOALOALOALOALOALOALOALOALOALOALOALOALOALOALOALOALOALOALOALOALOALO")
                     break
             # if it's not a rescheduled task, then the durations we have are correct
             if not is_rescheduled_task:
@@ -414,10 +388,19 @@ with DAG(
                     run_id=mixed_task.run_id,
                     ignorable_run_ids_in_last_60_days=mixed_task.ignorable_run_ids_in_last_60_days,
                     last_acknowledged_problematic_run_id=mixed_task.last_acknowledged_problematic_run_id,
+                    current_duration=mixed_task.current_duration,
                     average_duration=mixed_task.average_duration,
-                    current_duration=mixed_task.current_duration
+                    median_duration=mixed_task.median_duration
                 )
                 processed_tasks.append(processed_task)
+
+                if processed_task.dag_id is None:
+                    print('processed_task: ')
+                    print(processed_task)
+                    print('mixed_task: ')
+                    print(mixed_task)
+                    print("ALO2ALO2ALO2ALO2ALO2ALO2ALO2ALO2ALO2ALO2ALO2ALO2ALO2ALO2ALO2ALO2ALO2ALO2")
+
         return processed_tasks
 
 
@@ -428,8 +411,9 @@ with DAG(
                 dag_id=st[0],
                 task_id=st[1],
                 run_id=st[2],
-                average_duration=st[3],
-                current_duration=st[4],
+                current_duration=st[3],
+                average_duration=st[4],
+                median_duration=st[5],
                 ignorable_run_ids_in_last_60_days=[],
                 last_acknowledged_problematic_run_id=None
             ))
@@ -438,12 +422,16 @@ with DAG(
     def sql_problematic_tasks_to_ti_with_avg_duration(raw_new_problematic_tasks: List[Any]):
         tis = []
         for tsk in raw_new_problematic_tasks:
+            if tsk[0] is None:
+                print('ALO0ALO0ALO0ALO0ALO0ALO0ALO0ALO0ALO0ALO0ALO0ALO0ALO0ALO0ALO0ALO0ALO0ALO0')
+                print(tsk)
             tis.append(ProblematicTaskInstanceWithDurations(
                 dag_id=tsk[0],
                 task_id=tsk[1],
                 run_id=tsk[2],
-                average_duration=tsk[3],
-                current_duration=tsk[4],
+                current_duration=tsk[3],
+                average_duration=tsk[4],
+                median_duration=tsk[5],
                 # we don't know these yet
                 ignorable_run_ids_in_last_60_days=[],
                 last_acknowledged_problematic_run_id=None
@@ -477,20 +465,14 @@ with DAG(
             }
         too_slow_ignorable_tasks, too_fast_ignorable_tasks = get_previous_problematic_tasks(old_raw_storage)
         # we ignore these when we build the average execution time statistic
-        print("Getting list of lazy dags...")
-        print(f"Ignorable too slow tasks: {too_slow_ignorable_tasks}")
-        print(f"Ignorable too fast tasks: {too_fast_ignorable_tasks}")
+        # print("Getting list of lazy dags...")
+        # print(f"Ignorable too slow tasks: {too_slow_ignorable_tasks}")
+        # print(f"Ignorable too fast tasks: {too_fast_ignorable_tasks}")
         # TODO: format with ignorable_slow_tasks and ignorable_fast_tasks
         slow_tasks_sql_str, fast_tasks_sql_str = build_ignorable_tasks_sql_values_str(
             too_slow_tasks=too_slow_ignorable_tasks,
             too_fast_tasks=too_fast_ignorable_tasks
         )
-
-        # TODO: uncomment this
-        # sql_query = sql_cmd.format(
-        #     too_slow_ignorable_tasks=slow_tasks_sql_str,
-        #     too_fast_ignorable_tasks=fast_tasks_sql_str
-        # )
 
         sql_tasks_still_running = session.execute(
             sql_cmd_average_and_current_durations_still_running.format(
@@ -502,7 +484,7 @@ with DAG(
                 ignorable_fast_tis=fast_tasks_sql_str)
         )
         sql_tasks_rescheduled = session.execute(sql_cmd_rescheduled_tasks.format(
-            previous_problematic_runs=[", ".join(slow_tasks_sql_str + fast_tasks_sql_str)]
+            previous_problematic_runs=slow_tasks_sql_str + ', ' + fast_tasks_sql_str
         ))
 
         # print('-------------------------------------------------------')
@@ -530,6 +512,7 @@ with DAG(
             sql_tasks_rescheduled
         ))
 
+        print('ALO: sql_tasks_still_running, rescheduled_tasks_with_durations')
         still_running_tasks_with_durations = correct_rescheduled_tasks_durations(
             mixed_tasks=sql_problematic_tasks_to_ti_with_avg_duration(
                 sql_tasks_still_running
@@ -537,49 +520,50 @@ with DAG(
             rescheduled_tasks=rescheduled_tasks_with_durations
         )
 
-        print('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+        # print('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
         for tsk in still_running_tasks_with_durations:
-            print(f"{tsk.dag_id}, {tsk.task_id}, {tsk.run_id}, {tsk.current_duration}, {tsk.average_duration}")
+            print(f"{tsk.dag_id}, {tsk.task_id}, {tsk.run_id}, {tsk.current_duration}, {tsk.median_duration}, {tsk.average_duration}")
 
+        print('ALO: sql_tasks_finished_running, rescheduled_tasks_with_durations')
         last_finished_tasks_with_durations = correct_rescheduled_tasks_durations(
             mixed_tasks=sql_problematic_tasks_to_ti_with_avg_duration(
                 sql_tasks_finished_running
             ),
             rescheduled_tasks=rescheduled_tasks_with_durations
         )
-        print('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+        # print('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
         for tsk in last_finished_tasks_with_durations:
-            print(f"{tsk.dag_id}, {tsk.task_id}, {tsk.run_id}, {tsk.current_duration}, {tsk.average_duration}")
+            print(f"{tsk.dag_id}, {tsk.task_id}, {tsk.run_id}, {tsk.current_duration}, {tsk.median_duration}, {tsk.average_duration}")
 
         longer_than_10_min_running_tasks_with_duration: List[
             ProblematicTaskInstanceWithDurations] = list(filter(
-                lambda x: x.average_duration > 600,
+                lambda x: print(x) or x.median_duration > 600,
                 still_running_tasks_with_durations
         ))
-
+        # print('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
         longer_than_10_min_finished_tasks_with_duration: List[
             ProblematicTaskInstanceWithDurations] = list(filter(
-                lambda x: x.average_duration > 600,
+                lambda x: print(x) or x.median_duration > 600,
                 last_finished_tasks_with_durations
         ))
 
         print('BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB')
         print('longer_than_10_min_running_tasks_with_duration:')
         for tsk in longer_than_10_min_running_tasks_with_duration:
-            print(f"{tsk.dag_id}, {tsk.task_id}, {tsk.run_id}, {tsk.current_duration}, {tsk.average_duration}")
+            print(f"{tsk.dag_id}, {tsk.task_id}, {tsk.run_id}, {tsk.current_duration}, {tsk.median_duration}, {tsk.average_duration}")
 
         print('BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB')
         print('longer_than_10_min_finished_tasks_with_duration:')
         for tsk in longer_than_10_min_finished_tasks_with_duration:
-            print(f"{tsk.dag_id}, {tsk.task_id}, {tsk.run_id}, {tsk.current_duration}, {tsk.average_duration}")
+            print(f"{tsk.dag_id}, {tsk.task_id}, {tsk.run_id}, {tsk.current_duration}, {tsk.median_duration}, {tsk.average_duration}")
 
         too_slow_tasks_with_durations: List[ProblematicTaskInstanceWithDurations] = list(filter(
-            lambda x: "wait" in x.task_id and compare_multiplied_datetime(x.current_duration, '>', 1.2, x.average_duration),
+            lambda x: "wait" in x.task_id and compare_multiplied_datetime(x.current_duration, '>', 1.2, x.median_duration),
             longer_than_10_min_running_tasks_with_duration
         ))
 
         too_fast_tasks_with_durations: List[ProblematicTaskInstanceWithDurations] = list(filter(
-            lambda x: "wait" in x.task_id and compare_multiplied_datetime(x.current_duration, '<', 0.8, x.average_duration),
+            lambda x: "wait" in x.task_id and compare_multiplied_datetime(x.current_duration, '<', 0.8, x.median_duration),
             # lambda x: x.current_duration.total_seconds() < (0.8 * x.average_duration.total_seconds()),
             longer_than_10_min_finished_tasks_with_duration
         ))
