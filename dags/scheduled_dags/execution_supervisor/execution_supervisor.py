@@ -32,7 +32,7 @@ from airflow_utils.emails import send_email
 from dateutil import parser
 
 from airflow_utils.execution_supervisor import BaseProblematicTaskInstance, \
-    get_previous_problematic_tasks
+    get_previous_problematic_tasks, MutedProblematicTaskInstance
 
 config = get_dag_config(__file__)
 alert_email_recipients = config["alert_emails_csv"].split(",")
@@ -312,11 +312,17 @@ with DAG(
             for task in too_slow_tasks:
                 too_slow_partial_strs.append(
                     f"('{task.dag_id}', '{task.task_id}', '{task.run_id}')")
+                for prev_task_run_ids in task.ignorable_run_ids_in_last_60_days:
+                    too_slow_partial_strs.append(
+                        f"('{task.dag_id}', '{task.task_id}', '{prev_task_run_ids}')")
             too_slow_sql_str = ", ".join(too_slow_partial_strs)
         if len(too_fast_tasks) > 0:
             for task in too_fast_tasks:
                 too_fast_partial_strs.append(
                     f"('{task.dag_id}', '{task.task_id}', '{task.run_id}')")
+                for prev_task_run_ids in task.ignorable_run_ids_in_last_60_days:
+                    too_fast_partial_strs.append(
+                        f"('{task.dag_id}', '{task.task_id}', '{prev_task_run_ids}')")
 
             too_fast_sql_str = ", ".join(too_fast_partial_strs)
         return too_slow_sql_str, too_fast_sql_str
@@ -452,6 +458,12 @@ with DAG(
         raise ValueError(f"Can't compare datetime_percentages. Unknown operator '{operator}'.")
 
 
+    def check_ti_muted(ti: BaseProblematicTaskInstance, muted_tasks: List[MutedProblematicTaskInstance]) -> bool:
+        for muted_task in muted_tasks:
+            if ti.dag_id == muted_task.dag_id and ti.task_id == muted_task.task_id and ti.run_id == muted_task.run_id and muted_task.alert_muted:
+                return True
+
+
     @provide_session
     def _fetch_too_fast_or_too_slow_tasks(session=None, **kwargs):
         print("Getting previous problematic tasks and raw storage...")
@@ -463,7 +475,9 @@ with DAG(
                 "too_fast": {},
                 "too_slow": {}
             }
-        too_slow_ignorable_tasks, too_fast_ignorable_tasks = get_previous_problematic_tasks(old_raw_storage)
+        too_slow_ignorable_tasks, \
+        too_fast_ignorable_tasks, \
+        alert_muted_tasks = get_previous_problematic_tasks(old_raw_storage)
         # we ignore these when we build the average execution time statistic
         # print("Getting list of lazy dags...")
         # print(f"Ignorable too slow tasks: {too_slow_ignorable_tasks}")
@@ -584,11 +598,14 @@ with DAG(
             old_raw_storage["too_fast"], too_fast_tasks_with_durations
         )
 
+        to_alert_not_muted_slow_tasks = list(filter(lambda x: not check_ti_muted(x, alert_muted_tasks), to_alert_slow_tasks))
+        to_alert_not_muted_fast_tasks = list(filter(lambda x: not check_ti_muted(x, alert_muted_tasks), to_alert_fast_tasks))
+
         save_subsequent_dags_state(too_slow_state=too_slow_state, too_fast_state=too_fast_state)
 
-        too_slow_tasks_dict_list = list(map(lambda a: a.__dict__, to_alert_slow_tasks))
-        too_fast_tasks_dict_list = list(map(lambda a: a.__dict__, to_alert_fast_tasks))
-        #
+        too_slow_tasks_dict_list = list(map(lambda a: a.__dict__, to_alert_not_muted_slow_tasks))
+        too_fast_tasks_dict_list = list(map(lambda a: a.__dict__, to_alert_not_muted_fast_tasks))
+
         print(f'pushing slow tasks to xcom {json.dumps(too_slow_tasks_dict_list)}')
         # # make the list of problematic tasks available to subsequent (send email) tasks
         kwargs['ti'].xcom_push(
