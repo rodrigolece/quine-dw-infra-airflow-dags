@@ -1,6 +1,6 @@
 import json
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Callable
 
 
 @dataclass
@@ -10,7 +10,6 @@ class MutedProblematicTaskInstance:
     run_id: str
     alert_muted: bool
 
-
 @dataclass
 class BaseProblematicTaskInstance:
     dag_id: str
@@ -18,6 +17,20 @@ class BaseProblematicTaskInstance:
     run_id: str
     ignorable_run_ids_in_last_60_days: List[str]
     last_acknowledged_problematic_run_id: Optional[str]
+
+
+@dataclass
+class ProblematicTaskInstanceWithDurations(BaseProblematicTaskInstance):
+    current_duration: float
+    average_duration: float
+    median_duration: float
+
+
+@dataclass
+class ProblematicTaskInstanceMuteRule:
+    dag_id: str
+    task_id: str
+    should_mute: Callable[[float, float, float, List[ProblematicTaskInstanceWithDurations]], bool]
 
 
 def get_muted_alert_tis(

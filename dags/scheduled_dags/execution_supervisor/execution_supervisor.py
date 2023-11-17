@@ -32,7 +32,8 @@ from airflow_utils.emails import send_email
 from dateutil import parser
 
 from airflow_utils.execution_supervisor import BaseProblematicTaskInstance, \
-    get_previous_problematic_tasks, MutedProblematicTaskInstance
+    get_previous_problematic_tasks, MutedProblematicTaskInstance, \
+    ProblematicTaskInstanceWithDurations, ProblematicTaskInstanceMuteRule
 
 config = get_dag_config(__file__)
 alert_email_recipients = config["alert_emails_csv"].split(",")
@@ -42,13 +43,6 @@ OWNER = "ML team"
 one_day_in_seconds = 86400
 TOO_SLOW_GIF = "https://i.giphy.com/media/LnKa2WLkd6eAM/giphy.gif"
 TOO_FAST_GIF = "https://i.giphy.com/media/p26ylSePJM12g/giphy.gif"
-
-
-@dataclass
-class ProblematicTaskInstanceWithDurations(BaseProblematicTaskInstance):
-    current_duration: float
-    average_duration: float
-    median_duration: float
 
 
 sql_cmd_average_and_current_durations_still_running = """
@@ -166,7 +160,8 @@ valid_rescheduled_tis AS (
         EXTRACT('epoch' FROM (
             (CASE WHEN task_instance.end_date IS NULL THEN NOW() ELSE task_instance.end_date END) - rescheduled_tis.min_start_date)
         ) AS current_duration,
-        state
+        state,
+        min_start_date
     FROM (
         SELECT dag_id, task_id, run_id, MIN(start_date) as min_start_date
         FROM task_reschedule tr
@@ -194,12 +189,88 @@ SELECT
     valid_rescheduled_tis.run_id as run_id,
     valid_rescheduled_tis.current_duration as current_duration,
     aggregate_values.avg_duration as avg_duration,
-    aggregate_values.median_duration as median_duration
+    aggregate_values.median_duration as median_duration,
+    valid_rescheduled_tis.min_start_date as min_start_date
 FROM valid_rescheduled_tis 
 LEFT JOIN aggregate_values
-ON (aggregate_values.dag_id = valid_rescheduled_tis.dag_id AND aggregate_values.task_id = valid_rescheduled_tis.task_id);
+ON (aggregate_values.dag_id = valid_rescheduled_tis.dag_id AND aggregate_values.task_id = valid_rescheduled_tis.task_id) ORDER BY valid_rescheduled_tis.min_start_date DESC;
 """
         # WHERE current_values.current_duration > 1.15 * average_values.avg_duration
+
+def mute_rule_await_gcs_to_bt_queue(
+    current_duration: float,
+    average_duration: float,
+    median_duration: float,
+    all_past_scheduled_runs: List[ProblematicTaskInstanceWithDurations]
+) -> bool:
+    # the median duration is either ~25 min or ~1hr:53 min, depending on the day it runs
+    # this method mutes the alert if the previous run took closer to
+
+    # get a list of previous runs. Note: all_past_scheduled_runs already comes ordered DESC by
+    # min(start_date) (grouped by dag_id, task_id, run_id)
+    past_runs = list(filter(
+        lambda x: x.dag_id == "env_prod_fast_serve_update_daily" and x.task_id == "await_gcs_to_bt_queue_finish",
+        all_past_scheduled_runs
+    ))
+
+    # take the previous run if exists
+    previous_run = None
+    if len(past_runs) >= 1:
+        previous_run = past_runs[1]
+    if previous_run is None:
+        # can't apply rule, since we don't have a prev run; therefore, the mute rule should not apply
+        return False
+
+    in_seconds_25_min = 25 * 60
+    in_seconds_1_hr_53_min = (60 * 60) + (53 * 60)
+    prev_is_around_25_min = previous_run.current_duration < (1.2 * in_seconds_25_min)
+    prev_is_around_1hr_53min = previous_run.current_duration > (0.8 * in_seconds_1_hr_53_min)
+
+    # if the previous run was around 1 hr 53 min and the current one is faster than it should be, then it's a valid alert
+    cur_is_faster_than_should_be = (current_duration < (0.8 * in_seconds_25_min))
+    cur_is_slower_than_should_be = (current_duration > (1.2 * in_seconds_25_min))
+    if prev_is_around_1hr_53min and (cur_is_faster_than_should_be or cur_is_slower_than_should_be):
+            return False
+
+    # if the previous run was around 25 min and the current one is faster or slow than it should be, then it's a valid alert
+    cur_is_faster_than_should_be = (current_duration < (0.8 * in_seconds_1_hr_53_min))
+    cur_is_slower_than_should_be = (current_duration > (1.2 * in_seconds_1_hr_53_min))
+    if prev_is_around_25_min and (cur_is_faster_than_should_be or cur_is_slower_than_should_be):
+        return False
+
+    # Invalid alert. Mute it.
+    return True
+
+
+custom_rules: List[ProblematicTaskInstanceMuteRule] = [
+    ProblematicTaskInstanceMuteRule(
+        dag_id="env_prod_fast_serve_update_daily",
+        task_id="await_gcs_to_bt_queue_finish",
+        should_mute=mute_rule_await_gcs_to_bt_queue
+    )
+]
+
+
+def apply_custom_mute_rules(
+        all_past_scheduled_runs: List[ProblematicTaskInstanceWithDurations],
+    to_alert_task_instances: List[ProblematicTaskInstanceWithDurations]
+) -> List[ProblematicTaskInstanceWithDurations]:
+    def mute_rule_exists_and_applies(task: ProblematicTaskInstanceWithDurations) -> bool:
+        for custom_rule in custom_rules:
+            if custom_rule.dag_id == task.dag_id and custom_rule.task_id == task.task_id:
+                return custom_rule.should_mute(
+                    task.current_duration,
+                    task.average_duration,
+                    task.median_duration,
+                    all_past_scheduled_runs
+                )
+        return False
+
+    # select all alerts that should NOT be muted
+    return list(filter(
+        lambda x: not mute_rule_exists_and_applies(x),
+        to_alert_task_instances)
+    )
 
 
 with DAG(
