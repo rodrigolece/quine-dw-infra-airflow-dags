@@ -1,28 +1,34 @@
+# Use this DAG to manually ignore and mute previous problematic task instances
+# Running this with a payload (example below) causes the execution_supervisor DAG to ignore the
+# tasks runs you supply, when calculating median and average execution times. It also permanently
+# mutes email alerts for them.
+#
 # EXAMPLE payload when running this manually:
-{
-   "too_fast":[
-        {
-            "dag_id":"my_dag_id",
-            "task_id":"fast_recles_that_works_all_the_time",
-            "run_id":"manual-2023-11-12-08:03:05T432"
-        }, {
-            "dag_id":"env_dev_devrank_job_languages_topics",
-            "task_id":"await_devrank_job_queue_finish",
-            "run_id":"woopboop__2023-11-05T11:05:18.966711+00:000"
-        }
-   ],
-   "too_slow":[
-        {
-            "dag_id": "my_slow_dag_id",
-            "task_id": "slow_recles_that_works_all_the_time",
-            "run_id": "manual-2022-12-11-08:03:05T432"
-        }, {
-             "dag_id":"my_slow_dag_id",
-             "task_id":"slow_recles_that_works_all_the_time",
-             "run_id":"nonmanual-2023-12-11-08:03:05T432"
-       }
-   ]
-}
+# {
+#    "too_fast":[
+#         {
+#             "dag_id":"my_dag_id",
+#             "task_id":"fast_recles_that_works_all_the_time",
+#             "run_id":"manual-2023-11-12-08:03:05T432"
+#         }, {
+#             "dag_id":"env_dev_devrank_job_languages_topics",
+#             "task_id":"await_devrank_job_queue_finish",
+#             "run_id":"woopboop__2023-11-05T11:05:18.966711+00:000"
+#         }
+#    ],
+#    "too_slow":[
+#         {
+#             "dag_id": "my_slow_dag_id",
+#             "task_id": "slow_recles_that_works_all_the_time",
+#             "run_id": "manual-2022-12-11-08:03:05T432"
+#         }, {
+#              "dag_id":"my_slow_dag_id",
+#              "task_id":"slow_recles_that_works_all_the_time",
+#              "run_id":"nonmanual-2023-12-11-08:03:05T432"
+#        }
+#    ]
+# }
+
 
 import datetime
 import time
@@ -85,19 +91,11 @@ with DAG(
             storage_sub_dict: dict
     ) -> dict:
         dag_task_key = f"{problematic_ti.dag_id}#{problematic_ti.task_id}"
-
         if dag_task_key in storage_sub_dict:
-            print("before:")
-            print(dag_task_key)
-            print(storage_sub_dict[dag_task_key])
-            print(problematic_ti.ignorable_run_ids_in_last_60_days)
             add_ignorable_run_id_and_date_to_ti_storage_dict(
                 ti_storage_dict=storage_sub_dict[dag_task_key],
                 ignorable_run_ids_in_last_60_days=problematic_ti.ignorable_run_ids_in_last_60_days
             )
-            print("after:")
-            print(storage_sub_dict[dag_task_key])
-            print(problematic_ti.ignorable_run_ids_in_last_60_days)
         else:
             storage_sub_dict[dag_task_key] = {
                 "last_alerted_run_id": problematic_ti.run_id,
@@ -138,7 +136,6 @@ with DAG(
             "too_fast": too_fast_state,
             "too_slow": too_slow_state
         }
-        print(f"Saving new state... {json.dumps(new_state)}")
         Variable.set(PROBLEMATIC_TIS_VAR_NAME, json.dumps(new_state))
 
 
@@ -181,11 +178,6 @@ with DAG(
         new_too_slow_tasks, new_too_fast_tasks = context_params_to_ignorable_base_problematic_task_instances(
             conf
         )
-        print("new_too_slow_tasks:")
-        print(new_too_slow_tasks)
-        print("new_too_fast_tasks:")
-        print(new_too_fast_tasks)
-
         raw_storage_str = Variable.get(PROBLEMATIC_TIS_VAR_NAME, None)
         prev_raw_storage = {
             "too_fast": {},
@@ -193,14 +185,9 @@ with DAG(
         }
         if raw_storage_str is not None:
             prev_raw_storage = json.loads(raw_storage_str)
-        prev_too_slow_tasks, prev_too_fast_tasks = get_previous_problematic_tasks(
+        prev_too_slow_tasks, prev_too_fast_tasks, no = get_previous_problematic_tasks(
             old_raw_storage=prev_raw_storage
         )
-        print("prev_too_slow_tasks:")
-        print(prev_too_slow_tasks)
-        print("prev_too_fast_tasks:")
-        print(prev_too_fast_tasks)
-
         add_ignorable_tasks_to_prev_tasks(
             prev_too_slow_task_instances=prev_too_slow_tasks,
             prev_too_fast_task_instances=prev_too_fast_tasks,
@@ -208,20 +195,17 @@ with DAG(
             new_too_fast_task_instances=new_too_fast_tasks
         )
 
-        print('0000000000000000')
-        print("prev_too_slow_tasks:")
-        print(prev_too_slow_tasks)
-        print("prev_too_fast_tasks:")
-        print(prev_too_fast_tasks)
-
         for too_slow_task in prev_too_slow_tasks:
-            add_problematic_task_instance_to_storage_sub_dict(
+            prev_raw_storage["too_slow"] = add_problematic_task_instance_to_storage_sub_dict(
                 problematic_ti=too_slow_task, storage_sub_dict=prev_raw_storage["too_slow"])
 
         for too_fast_task in prev_too_fast_tasks:
-            add_problematic_task_instance_to_storage_sub_dict(
+            prev_raw_storage["too_fast"] = add_problematic_task_instance_to_storage_sub_dict(
                 problematic_ti=too_fast_task, storage_sub_dict=prev_raw_storage["too_fast"])
 
-        print("AAAAAAAAAAAAAAAAAAAA")
-        print(prev_raw_storage)
+        save_subsequent_dags_state(
+            too_slow_state=prev_raw_storage["too_slow"],
+            too_fast_state=prev_raw_storage["too_fast"]
+        )
+
     PythonOperator(task_id="main", python_callable=main)

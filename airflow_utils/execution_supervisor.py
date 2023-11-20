@@ -1,4 +1,3 @@
-import json
 from dataclasses import dataclass
 from typing import List, Optional, Tuple, Callable
 
@@ -59,11 +58,21 @@ def get_previous_problematic_tasks(
     List[BaseProblematicTaskInstance],
     List[MutedProblematicTaskInstance]
 ]:
+    """
+    Fetches previously saved too slow, too fast and muted tasks from xcom. Returns them
+
+    :param old_raw_storage: dict
+        The state we stored in Airflow's Variable storage
+    :return: Tuple[
+        List[BaseProblematicTaskInstance],
+        List[BaseProblematicTaskInstance],
+        List[MutedProblematicTaskInstance]
+    ]
+        too slow, too fast and all muted tasks
+    """
     previous_too_slow_tasks: List[BaseProblematicTaskInstance] = []
     previous_too_fast_tasks: List[BaseProblematicTaskInstance] = []
 
-    print("Old raw storage:")
-    print(json.dumps(old_raw_storage))
     slow_muted_tis = []
     fast_muted_tis = []
 
