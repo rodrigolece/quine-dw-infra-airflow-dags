@@ -62,7 +62,6 @@ last_60_days_valid_tis AS (
     AND NOT EXISTS (
         SELECT 1 FROM previous_problematic_tis ist WHERE ti.dag_id = ist.dag_id AND ti.task_id = ist.task_id AND ti.run_id = ist.run_id
     )
-    AND task_id='await_gql_repo_dependencies_queue_finish'
 ),
 aggregate_values AS (
     SELECT
@@ -612,13 +611,13 @@ def _fetch_too_fast_or_too_slow_tasks(session=None, **kwargs):
 
     # Get a list of tasks that take more than 1.2 * their previous runs median duration
     too_slow_tasks_with_durations: List[ProblematicTaskInstanceWithDurations] = list(filter(
-        lambda x: "wait" in x.task_id and compare_multiplied_datetime(x.current_duration, '>', 1.2, x.median_duration),
+        lambda x: compare_multiplied_datetime(x.current_duration, '>', 1.2, x.median_duration),
         longer_than_10_min_running_tasks_with_duration
     ))
 
     # Get a list of tasks that take less than 0.8 * their previous runs median duration
     too_fast_tasks_with_durations: List[ProblematicTaskInstanceWithDurations] = list(filter(
-        lambda x: "wait" in x.task_id and compare_multiplied_datetime(x.current_duration, '<', 0.8, x.median_duration),
+        lambda x: compare_multiplied_datetime(x.current_duration, '<', 0.8, x.median_duration),
         # lambda x: x.current_duration.total_seconds() < (0.8 * x.average_duration.total_seconds()),
         longer_than_10_min_finished_tasks_with_duration
     ))
