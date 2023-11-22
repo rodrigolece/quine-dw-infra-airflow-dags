@@ -200,7 +200,7 @@ ON (aggregate_values.dag_id = valid_rescheduled_tis.dag_id AND aggregate_values.
 """
 # end section: SQL scripts
 
-# start section: util methods
+# start section: custom mute rules
 def mute_rule_await_gcs_to_bt_queue(
     current_duration: float,
     average_duration: float,
@@ -249,16 +249,32 @@ def mute_rule_await_gcs_to_bt_queue(
     return True
 
 
+def mute_await_user_commit_details_queue(
+    current_duration: float,
+    average_duration: float,
+    median_duration: float,
+    all_past_scheduled_runs: List[ProblematicTaskInstanceWithDurations]
+):
+    # this task's run time is highly variable. We want it muted at all times
+    return True
+
+
 # Collection of custom mute rules. This gets scanned every time this DAG runs and
 custom_rules: List[ProblematicTaskInstanceMuteRule] = [
     ProblematicTaskInstanceMuteRule(
         dag_id="env_prod_fast_serve_update_daily",
         task_id="await_gcs_to_bt_queue_finish",
         should_mute=mute_rule_await_gcs_to_bt_queue
+    ),
+    ProblematicTaskInstanceMuteRule(
+        dag_id="env_prod_user_commits_scrape",
+        task_id="await_user_commit_details_queue",
+        should_mute=mute_await_user_commit_details_queue
     )
 ]
+# end section: custom mute rules
 
-
+# start section: util methods
 def apply_custom_mute_rules(
     all_past_scheduled_runs: List[ProblematicTaskInstanceWithDurations],
     to_alert_task_instances: List[ProblematicTaskInstanceWithDurations]
