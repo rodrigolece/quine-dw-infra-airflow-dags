@@ -259,6 +259,15 @@ def mute_await_user_commit_details_queue(
     return True
 
 
+def mute_wait_for_var_env_prod_fast_serve_update_daily(
+    current_duration: float,
+    average_duration: float,
+    median_duration: float,
+    all_past_scheduled_runs: List[ProblematicTaskInstanceWithDurations]
+):
+    # this task's run time is highly variable. We want it muted at all times
+    return True
+
 # Collection of custom mute rules. This gets scanned every time this DAG runs and
 custom_rules: List[ProblematicTaskInstanceMuteRule] = [
     ProblematicTaskInstanceMuteRule(
@@ -270,6 +279,11 @@ custom_rules: List[ProblematicTaskInstanceMuteRule] = [
         dag_id="env_prod_user_commits_scrape",
         task_id="await_user_commit_details_queue",
         should_mute=mute_await_user_commit_details_queue
+    ),
+    ProblematicTaskInstanceMuteRule(
+        dag_id="env_prod_user_issue_recommendations_daily",
+        task_id="fast_serve_update_daily.wait_for_var_env_prod_fast_serve_update_daily",
+        should_mute=mute_wait_for_var_env_prod_fast_serve_update_daily
     )
 ]
 # end section: custom mute rules
