@@ -258,7 +258,7 @@ with airflow.DAG(
         >> task_groups["misc_dataset"]
         >> task_groups["monitoring_dataset"]
         >> [
-            run_sub_dag_v2(config["dag_name_serving_analytics"], sync=False),
+            # run_sub_dag_v2(config["dag_name_serving_analytics"], sync=False),
             run_sub_dag_v2(config["dag_name_user_issue_recommendations"], sync=False),
             run_sub_dag_v2(config["dag_name_gql_repo_metadata"], sync=False),
         ]

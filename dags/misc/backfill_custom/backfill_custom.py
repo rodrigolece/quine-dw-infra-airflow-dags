@@ -92,7 +92,9 @@ with airflow.DAG(
                 destination_table="_internal.commits_ingestion",
                 config=config,
             )
-            >> BashOperator(task_id=f"delay_7200s_manual_pruned_table", bash_command=f"sleep 7200s")
+            >> BashOperator(
+                task_id=f"delay_7200s_manual_pruned_table", bash_command=f"sleep 7200s"
+            )
             # >> bq_utils.run_sql_insert("scraper", "github_commits", config=config)
             >> bq_utils.run_sql_delete_internal(
                 "commits_repo_sha_current", not_found_ok=False, config=config
@@ -102,9 +104,18 @@ with airflow.DAG(
 
     with TaskGroup(group_id="commits_post_proc") as taskg:
         (
-            bq_utils.run_sql_update("_internal", "commits_proc_complete", config=config)
-            >> bq_utils.run_sql_insert("detail", "github_commits_by_repo", config=config)
-            >> bq_utils.run_sql_insert("detail", "github_commits_by_author", config=config)
+            bq_utils.run_sql_update(
+                "_internal",
+                "commits_proc_complete",
+                config=config,
+                source_table="_internal.commits_ingestion_pruned",
+            )
+            >> bq_utils.run_sql_insert(
+                "detail", "github_commits_by_repo", config=config
+            )
+            >> bq_utils.run_sql_insert(
+                "detail", "github_commits_by_author", config=config
+            )
             >> bq_utils.run_sql_delete_internal(
                 "last_commits_proc", not_found_ok=True, config=config
             )

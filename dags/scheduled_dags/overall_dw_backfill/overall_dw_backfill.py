@@ -79,7 +79,9 @@ with airflow.DAG(
         # pylint: disable=expression-not-assigned
         (
             get_recles_run_id()
-            >> run_sql_delete_internal("source_recles", not_found_ok=True, config=config)
+            >> run_sql_delete_internal(
+                "source_recles", not_found_ok=True, config=config
+            )
             # >> run_sql_update("current", "monitoring_github_commits", config=config)
             >> run_sql_update("_internal", "source_recles_backfill", config=config)
             >> run_sub_dag_v2(
@@ -93,8 +95,12 @@ with airflow.DAG(
     with TaskGroup(group_id="commits_load") as taskg:
         # pylint: disable=expression-not-assigned
         (
-            run_sql_delete_internal("commits_ingestion", not_found_ok=True, config=config)
-            >> run_sql_delete_internal("commits_ingestion_pruned", not_found_ok=True, config=config)
+            run_sql_delete_internal(
+                "commits_ingestion", not_found_ok=True, config=config
+            )
+            >> run_sql_delete_internal(
+                "commits_ingestion_pruned", not_found_ok=True, config=config
+            )
             >> load_gcs_to_bq(
                 bucket_name=config["recles_output_bucket"],
                 bucket_prefix="{{ task_instance.xcom_pull(task_ids='recles.recles_run_id') }}",
@@ -113,15 +119,26 @@ with airflow.DAG(
     with TaskGroup(group_id="commits_post_proc") as taskg:
         # pylint: disable=expression-not-assigned
         (
-            run_sql_update("_internal", "commits_proc_complete", config=config)
+            run_sql_update(
+                "_internal",
+                "commits_proc_complete",
+                config=config,
+                source_table="_internal.commits_ingestion_pruned",
+            )
             >> run_sql_insert("detail", "github_commits_by_repo", config=config)
             >> run_sql_insert("detail", "github_commits_by_author", config=config)
-            >> run_sql_delete_internal("last_commits_proc", not_found_ok=True, config=config)
+            >> run_sql_delete_internal(
+                "last_commits_proc", not_found_ok=True, config=config
+            )
             >> run_sql_rename(
                 "_internal", "commits_proc_complete", "last_commits_proc", config=config
             )  # safe: no 2x+ insertion
-            >> run_sql_delete_internal("commits_proc_lang", not_found_ok=False, config=config)
-            >> run_sql_delete_internal("commits_ingestion", not_found_ok=False, config=config)
+            >> run_sql_delete_internal(
+                "commits_proc_lang", not_found_ok=False, config=config
+            )
+            >> run_sql_delete_internal(
+                "commits_ingestion", not_found_ok=False, config=config
+            )
         )  # type: ignore
         task_groups[taskg.group_id] = taskg
 
