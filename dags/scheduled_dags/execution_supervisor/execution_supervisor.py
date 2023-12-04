@@ -629,13 +629,13 @@ def _fetch_too_fast_or_too_slow_tasks(session=None, **kwargs):
     # We don't trigger alerts for tasks that take less than 10 min
     longer_than_10_min_running_tasks_with_duration: List[
         ProblematicTaskInstanceWithDurations] = list(filter(
-            lambda x: x.median_duration > 600,
+            lambda x: (x.median_duration > 600) and (x.median_duration - x.current_duration) > 600,
             still_running_tasks_with_durations
     ))
 
     longer_than_10_min_finished_tasks_with_duration: List[
         ProblematicTaskInstanceWithDurations] = list(filter(
-            lambda x: x.median_duration > 600,
+            lambda x: (x.median_duration > 600) and (x.median_duration - x.current_duration) > 600,
             last_finished_tasks_with_durations
     ))
 
