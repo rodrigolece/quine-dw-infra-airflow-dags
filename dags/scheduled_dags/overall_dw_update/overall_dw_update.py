@@ -228,15 +228,15 @@ with airflow.DAG(
         # expect user scoring to go here
         task_groups[taskg.group_id] = taskg
 
-    with TaskGroup(group_id="serving_analytics") as taskg:
-        (
-            run_sql_update(query_name="_time_series_weekly", **analytics_config)
-            >> run_sql_update(
-                query_name="github_time_series_metrics", **analytics_config
-            )
-            >> run_sql_update(query_name="github_repo_metrics_mom", **analytics_config)
-        )  # type: ignore
-        task_groups[taskg.group_id] = taskg
+    # with TaskGroup(group_id="serving_analytics") as taskg:
+    #     (
+    #         run_sql_update(query_name="_time_series_weekly", **analytics_config)
+    #         >> run_sql_update(
+    #             query_name="github_time_series_metrics", **analytics_config
+    #         )
+    #         >> run_sql_update(query_name="github_repo_metrics_mom", **analytics_config)
+    #     )  # type: ignore
+    #     task_groups[taskg.group_id] = taskg
 
     # TASK SCHEDULE GRAPH
     # --------------------
@@ -256,7 +256,7 @@ with airflow.DAG(
     (
         (task_groups["commits_post_proc"], run_dag_topics, run_dag_i12_lang_id)
         >> task_groups["bq_final"]
-        >> task_groups["serving_analytics"]
+        # >> task_groups["serving_analytics"]
     )  # type: ignore
 
     # Finally, trigger DevRank's master DAG asynchronously
