@@ -9,13 +9,11 @@ from airflow.decorators import task
 from airflow.models.variable import Variable
 from airflow.operators import bash
 from airflow.utils.dates import days_ago
-from airflow_utils.dag_configs import get_dag_config
+from airflow_utils.dag_configs import get_dag_config_unsafe
 from airflow.models import Variable
 from airflow.hooks.base_hook import BaseHook  # type: ignore
 
-config = get_dag_config(__file__)
-if config is None:
-    raise Exception("Unable to load config for %s", __file__)
+config = get_dag_config_unsafe(__file__)
 
 alert_email_recipients = config["alert_emails_csv"].split(",")
 

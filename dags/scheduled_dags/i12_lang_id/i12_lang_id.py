@@ -10,7 +10,7 @@ from airflow_utils.bq_utils import (
     run_sql_delete_internal,
     run_sql_update,
 )
-from airflow_utils.dag_configs import get_dag_config
+from airflow_utils.dag_configs import get_dag_config_unsafe
 from airflow_utils.gcp_admin_utils import (
     await_queue_exhaustion,
     create_replicaset,
@@ -21,7 +21,7 @@ from airflow_utils.gcp_admin_utils import (
 from airflow_utils.misc import CR_PSK, make_sleep_task, store_variable_current_time
 from airflow_utils.skip_utils import skip_if_specified
 
-config = get_dag_config(__file__)
+config = get_dag_config_unsafe(__file__)
 if config is None:
     raise Exception("Unable to load config for %s", __file__)
 

@@ -10,20 +10,11 @@ from airflow.utils.task_group import TaskGroup
 
 from airflow_utils import bq_utils
 from airflow_utils.bash_http_operator import BashHttpOperator
-from airflow_utils.dag_configs import get_dag_config
+from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 from airflow_utils.misc import CR_PSK, run_sub_dag_v2
-from airflow_utils.skip_utils import skip_if_specified
 
-config = get_dag_config(__file__)
-if config is None:
-    raise Exception("DAG Config not found")
-
+config = get_dag_config_unsafe(__file__)
 alert_email_recipients = config["alert_emails_csv"].split(",")
-
-# AIRFLOW SETUP
-OWNER = "ML team"
-RETRIES = 1
-RETRY_DELAY = datetime.timedelta(minutes=10)
 
 
 @task(task_id=f"recles_run_id")
@@ -65,16 +56,7 @@ with airflow.DAG(
     start_date=datetime.datetime(2023, 3, 17),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
-    default_args={
-        "owner": OWNER,
-        "retries": RETRIES,
-        "retry_delay": RETRY_DELAY,
-        "pre_execute": skip_if_specified,
-        "trigger_rule": "none_failed",
-        "email_on_retry": False,
-        "email_on_failure": True,
-        "email": alert_email_recipients,
-    },
+    default_args=make_dag_args(email=alert_email_recipients),
 ) as dag:
     task_groups = {}
     with TaskGroup(group_id="commits_load") as taskg:
@@ -92,9 +74,7 @@ with airflow.DAG(
                 destination_table="_internal.commits_ingestion",
                 config=config,
             )
-            >> BashOperator(
-                task_id=f"delay_7200s_manual_pruned_table", bash_command=f"sleep 7200s"
-            )
+            >> BashOperator(task_id=f"delay_7200s_manual_pruned_table", bash_command=f"sleep 7200s")
             # >> bq_utils.run_sql_insert("scraper", "github_commits", config=config)
             >> bq_utils.run_sql_delete_internal(
                 "commits_repo_sha_current", not_found_ok=False, config=config
@@ -110,12 +90,8 @@ with airflow.DAG(
                 config=config,
                 source_table="_internal.commits_ingestion_pruned",
             )
-            >> bq_utils.run_sql_insert(
-                "detail", "github_commits_by_repo", config=config
-            )
-            >> bq_utils.run_sql_insert(
-                "detail", "github_commits_by_author", config=config
-            )
+            >> bq_utils.run_sql_insert("detail", "github_commits_by_repo", config=config)
+            >> bq_utils.run_sql_insert("detail", "github_commits_by_author", config=config)
             >> bq_utils.run_sql_delete_internal(
                 "last_commits_proc", not_found_ok=True, config=config
             )

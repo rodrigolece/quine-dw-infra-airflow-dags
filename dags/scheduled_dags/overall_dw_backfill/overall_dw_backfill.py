@@ -15,18 +15,10 @@ from airflow_utils.bq_utils import (
     run_sql_rename,
     run_sql_update,
 )
-from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.skip_utils import skip_if_specified
+from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 
-config = get_dag_config(__file__)
-if config is None:
-    raise Exception("DAG Config not found")
-
+config = get_dag_config_unsafe(__file__)
 alert_email_recipients = config["alert_emails_csv"].split(",")
-# AIRFLOW SETUP
-OWNER = "ML team"
-RETRIES = 1
-RETRY_DELAY = datetime.timedelta(minutes=10)
 
 
 @task(task_id="recles_run_id")
@@ -60,16 +52,7 @@ with airflow.DAG(
     start_date=datetime.datetime(2023, 2, 23),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
-    default_args={
-        "owner": OWNER,
-        "retries": RETRIES,
-        "retry_delay": RETRY_DELAY,
-        "pre_execute": skip_if_specified,
-        "trigger_rule": "none_failed",
-        "email_on_retry": False,
-        "email_on_failure": True,
-        "email": alert_email_recipients,
-    },
+    default_args=make_dag_args(email=alert_email_recipients),
 ) as dag:
     run_dag_gql_user = run_sub_dag_v2(config["dag_name_gql_user_emails"])
     run_dag_topics = run_sub_dag_v2(config["dag_name_topic_inference"])
@@ -79,9 +62,7 @@ with airflow.DAG(
         # pylint: disable=expression-not-assigned
         (
             get_recles_run_id()
-            >> run_sql_delete_internal(
-                "source_recles", not_found_ok=True, config=config
-            )
+            >> run_sql_delete_internal("source_recles", not_found_ok=True, config=config)
             # >> run_sql_update("current", "monitoring_github_commits", config=config)
             >> run_sql_update("_internal", "source_recles_backfill", config=config)
             >> run_sub_dag_v2(
@@ -95,12 +76,8 @@ with airflow.DAG(
     with TaskGroup(group_id="commits_load") as taskg:
         # pylint: disable=expression-not-assigned
         (
-            run_sql_delete_internal(
-                "commits_ingestion", not_found_ok=True, config=config
-            )
-            >> run_sql_delete_internal(
-                "commits_ingestion_pruned", not_found_ok=True, config=config
-            )
+            run_sql_delete_internal("commits_ingestion", not_found_ok=True, config=config)
+            >> run_sql_delete_internal("commits_ingestion_pruned", not_found_ok=True, config=config)
             >> load_gcs_to_bq(
                 bucket_name=config["recles_output_bucket"],
                 bucket_prefix="{{ task_instance.xcom_pull(task_ids='recles.recles_run_id') }}",
@@ -123,22 +100,17 @@ with airflow.DAG(
                 "_internal",
                 "commits_proc_complete",
                 config=config,
+                dest_table="_internal.commits_proc_lang",
                 source_table="_internal.commits_ingestion_pruned",
             )
             >> run_sql_insert("detail", "github_commits_by_repo", config=config)
             >> run_sql_insert("detail", "github_commits_by_author", config=config)
-            >> run_sql_delete_internal(
-                "last_commits_proc", not_found_ok=True, config=config
-            )
+            >> run_sql_delete_internal("last_commits_proc", not_found_ok=True, config=config)
             >> run_sql_rename(
                 "_internal", "commits_proc_complete", "last_commits_proc", config=config
             )  # safe: no 2x+ insertion
-            >> run_sql_delete_internal(
-                "commits_proc_lang", not_found_ok=False, config=config
-            )
-            >> run_sql_delete_internal(
-                "commits_ingestion", not_found_ok=False, config=config
-            )
+            >> run_sql_delete_internal("commits_proc_lang", not_found_ok=False, config=config)
+            >> run_sql_delete_internal("commits_ingestion", not_found_ok=False, config=config)
         )  # type: ignore
         task_groups[taskg.group_id] = taskg
 

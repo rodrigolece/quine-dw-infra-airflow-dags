@@ -5,16 +5,13 @@ import airflow
 from airflow.operators import bash
 from airflow.providers.http.operators.http import SimpleHttpOperator
 from airflow.providers.http.sensors.http import HttpSensor
-from airflow_utils.dag_configs import get_dag_config
+from airflow_utils.dag_configs import get_dag_config_unsafe
 from airflow.models import Variable
 
 from airflow_utils.gcp_admin_utils import purge_collection
 from airflow_utils.misc import store_variable_current_time
 
-config = get_dag_config(__file__)
-if config is None:
-    raise Exception("DAG Config not found")
-
+config = get_dag_config_unsafe(__file__)
 alert_email_recipients = config["alert_emails_csv"].split(",")
 _IX_SLEEP_TASKS = 0
 

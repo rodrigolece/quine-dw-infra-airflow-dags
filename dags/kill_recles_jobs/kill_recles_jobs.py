@@ -1,25 +1,18 @@
 import datetime
 
 from airflow_utils.misc import CR_PSK
-from airflow_utils.skip_utils import skip_if_specified
 
 import airflow
 from airflow.operators import bash
 from airflow.providers.http.operators.http import SimpleHttpOperator
-from airflow_utils.dag_configs import get_dag_config
+from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 from airflow.models import Variable
 from airflow_utils.misc import store_variable_current_time
 
-config = get_dag_config(__file__)
-if config is None:
-    raise Exception("Unable to load config for %s", __file__)
+config = get_dag_config_unsafe(__file__)
 
 alert_email_recipients = config["alert_emails_csv"].split(",")
-# AIRFLOW SETUP
-OWNER = "ML team"
-RETRIES = 1
-RETRY_DELAY = datetime.timedelta(minutes=10)
-SKIPPED_AS_SUCCESS = False
+
 
 _IX_SLEEP_TASKS = 0
 
@@ -62,16 +55,7 @@ with airflow.DAG(
     # should this dag fail/be skipped, etc
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
-    default_args={
-        "owner": OWNER,
-        "retries": RETRIES,
-        "retry_delay": RETRY_DELAY,
-        "pre_execute": skip_if_specified,
-        "trigger_rule": "none_failed",
-        "email_on_retry": False,
-        "email_on_failure": True,
-        "email": alert_email_recipients,
-    },
+    default_args=make_dag_args(email=alert_email_recipients),
 ) as dag:
     (
         make_sleep_task(90)  # just so we have time to scramble/cancel if erroneously called

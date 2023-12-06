@@ -38,117 +38,119 @@ from airflow import DAG
 from airflow.models import Variable
 from airflow.operators.python import PythonOperator
 
-from airflow_utils.dag_configs import get_dag_config
+from airflow_utils.dag_configs import get_dag_config_unsafe
 
-from airflow_utils.execution_supervisor import get_previous_problematic_tasks, \
-    BaseProblematicTaskInstance
+from airflow_utils.execution_supervisor import (
+    get_previous_problematic_tasks,
+    BaseProblematicTaskInstance,
+)
 
-config = get_dag_config(__file__)
+config = get_dag_config_unsafe(__file__)
 alert_email_recipients = config["alert_emails_csv"].split(",")
 
 PROBLEMATIC_TIS_VAR_NAME = "too_lazy_or_too_speedy_tis"
 OWNER = "ML team"
 
 with DAG(
-        dag_id=config["dag_name"],
-        max_active_runs=1,
-        start_date=datetime.datetime(2023, 10, 25),
-        # only run this in prod
-        schedule_interval=None,
-        default_args={
-            "owner": OWNER,
-            "retries": 0,
-            "retry_delay": datetime.timedelta(minutes=10),
-            "trigger_rule": "none_failed",
-            "email_on_retry": False,
-            "email_on_failure": True,
-            "email": "", # alert_email_recipients,
-        },
+    dag_id=config["dag_name"],
+    max_active_runs=1,
+    start_date=datetime.datetime(2023, 10, 25),
+    # only run this in prod
+    schedule_interval=None,
+    default_args={
+        "owner": OWNER,
+        "retries": 0,
+        "retry_delay": datetime.timedelta(minutes=10),
+        "trigger_rule": "none_failed",
+        "email_on_retry": False,
+        "email_on_failure": True,
+        "email": "",  # alert_email_recipients,
+    },
 ) as dag:
+
     def add_ignorable_run_id_and_date_to_ti_storage_dict(
-            ti_storage_dict: dict, ignorable_run_ids_in_last_60_days: List[str]
+        ti_storage_dict: dict, ignorable_run_ids_in_last_60_days: List[str]
     ):
         new_run_id_and_dates = []
         for possibly_new_run_id in ignorable_run_ids_in_last_60_days:
             previously_present = False
-            for ignorable_run_id_and_date in ti_storage_dict["ignorable_run_id_and_date_in_last_60_days"]:
+            for ignorable_run_id_and_date in ti_storage_dict[
+                "ignorable_run_id_and_date_in_last_60_days"
+            ]:
                 if possibly_new_run_id == ignorable_run_id_and_date["run_id"]:
                     ignorable_run_id_and_date["alert_muted"] = True
                     previously_present = True
                     break
             if not previously_present:
-                new_run_id_and_dates.append({
-                    "run_id": possibly_new_run_id,
-                    "run_date": time.time(),
-                    "alert_muted": True
-                })
-        ti_storage_dict["ignorable_run_id_and_date_in_last_60_days"] = \
+                new_run_id_and_dates.append(
+                    {"run_id": possibly_new_run_id, "run_date": time.time(), "alert_muted": True}
+                )
+        ti_storage_dict["ignorable_run_id_and_date_in_last_60_days"] = (
             ti_storage_dict["ignorable_run_id_and_date_in_last_60_days"] + new_run_id_and_dates
-
+        )
 
     def add_problematic_task_instance_to_storage_sub_dict(
-            problematic_ti: BaseProblematicTaskInstance,
-            storage_sub_dict: dict
+        problematic_ti: BaseProblematicTaskInstance, storage_sub_dict: dict
     ) -> dict:
         dag_task_key = f"{problematic_ti.dag_id}#{problematic_ti.task_id}"
         if dag_task_key in storage_sub_dict:
             add_ignorable_run_id_and_date_to_ti_storage_dict(
                 ti_storage_dict=storage_sub_dict[dag_task_key],
-                ignorable_run_ids_in_last_60_days=problematic_ti.ignorable_run_ids_in_last_60_days
+                ignorable_run_ids_in_last_60_days=problematic_ti.ignorable_run_ids_in_last_60_days,
             )
         else:
             storage_sub_dict[dag_task_key] = {
                 "last_alerted_run_id": problematic_ti.run_id,
-                "alert_sent_date": time.time(), # actually mock. this will be ignored, since the same run_id is also present below, in ignorable_run_id_and_date_in_last_60_days
+                "alert_sent_date": time.time(),  # actually mock. this will be ignored, since the same run_id is also present below, in ignorable_run_id_and_date_in_last_60_days
                 "last_acknowledged_problematic_run_id": problematic_ti.run_id,
-                "ignorable_run_id_and_date_in_last_60_days": problematic_ti.ignorable_run_ids_in_last_60_days
+                "ignorable_run_id_and_date_in_last_60_days": problematic_ti.ignorable_run_ids_in_last_60_days,
             }
         return storage_sub_dict
 
-    def context_params_to_ignorable_base_problematic_task_instances(params: dict) -> Tuple[
-        List[BaseProblematicTaskInstance],
-        List[BaseProblematicTaskInstance]
-    ]:
+    def context_params_to_ignorable_base_problematic_task_instances(
+        params: dict,
+    ) -> Tuple[List[BaseProblematicTaskInstance], List[BaseProblematicTaskInstance]]:
         new_too_slow_tasks: List[BaseProblematicTaskInstance] = []
         new_too_fast_tasks: List[BaseProblematicTaskInstance] = []
 
         for too_slow_task_dict in params["too_slow"]:
-            new_too_slow_tasks.append(BaseProblematicTaskInstance(
-                dag_id=too_slow_task_dict["dag_id"],
-                task_id=too_slow_task_dict["task_id"],
-                run_id=too_slow_task_dict["run_id"],
-                ignorable_run_ids_in_last_60_days=[too_slow_task_dict["run_id"]],
-                last_acknowledged_problematic_run_id=None
-            ))
+            new_too_slow_tasks.append(
+                BaseProblematicTaskInstance(
+                    dag_id=too_slow_task_dict["dag_id"],
+                    task_id=too_slow_task_dict["task_id"],
+                    run_id=too_slow_task_dict["run_id"],
+                    ignorable_run_ids_in_last_60_days=[too_slow_task_dict["run_id"]],
+                    last_acknowledged_problematic_run_id=None,
+                )
+            )
         for too_fast_task_dict in params["too_fast"]:
-            new_too_fast_tasks.append(BaseProblematicTaskInstance(
-                dag_id=too_fast_task_dict["dag_id"],
-                task_id=too_fast_task_dict["task_id"],
-                run_id=too_fast_task_dict["run_id"],
-                ignorable_run_ids_in_last_60_days=[too_fast_task_dict["run_id"]],
-                last_acknowledged_problematic_run_id=None
-            ))
+            new_too_fast_tasks.append(
+                BaseProblematicTaskInstance(
+                    dag_id=too_fast_task_dict["dag_id"],
+                    task_id=too_fast_task_dict["task_id"],
+                    run_id=too_fast_task_dict["run_id"],
+                    ignorable_run_ids_in_last_60_days=[too_fast_task_dict["run_id"]],
+                    last_acknowledged_problematic_run_id=None,
+                )
+            )
 
         return new_too_slow_tasks, new_too_fast_tasks
 
     def save_subsequent_dags_state(too_slow_state: dict, too_fast_state: dict):
-        new_state = {
-            "too_fast": too_fast_state,
-            "too_slow": too_slow_state
-        }
+        new_state = {"too_fast": too_fast_state, "too_slow": too_slow_state}
         Variable.set(PROBLEMATIC_TIS_VAR_NAME, json.dumps(new_state))
 
-
     def add_new_task_to_ignorable_tasks(
-            new_task: BaseProblematicTaskInstance,
-            prev_tasks: List[BaseProblematicTaskInstance]
+        new_task: BaseProblematicTaskInstance, prev_tasks: List[BaseProblematicTaskInstance]
     ) -> None:
         new_task_added_to_ignore_list = False
         for prev_task in prev_tasks:
             if prev_task.dag_id == new_task.dag_id and prev_task.task_id == new_task.task_id:
                 # if we had a previous run of this same task fail, add the new run id to the list
                 # of the task's ignorable run ids, if it's not already present
-                prev_ignorable_run_ids = prev_task.ignorable_run_ids_in_last_60_days + [prev_task.run_id]
+                prev_ignorable_run_ids = prev_task.ignorable_run_ids_in_last_60_days + [
+                    prev_task.run_id
+                ]
                 if new_task.run_id not in prev_ignorable_run_ids:
                     prev_task.ignorable_run_ids_in_last_60_days.append(new_task.run_id)
                     new_task_added_to_ignore_list = True
@@ -162,7 +164,7 @@ with DAG(
         prev_too_slow_task_instances: List[BaseProblematicTaskInstance],
         prev_too_fast_task_instances: List[BaseProblematicTaskInstance],
         new_too_slow_task_instances: List[BaseProblematicTaskInstance],
-        new_too_fast_task_instances: List[BaseProblematicTaskInstance]
+        new_too_fast_task_instances: List[BaseProblematicTaskInstance],
     ) -> None:
         for new_too_slow_task_instance in new_too_slow_task_instances:
             add_new_task_to_ignorable_tasks(
@@ -175,14 +177,12 @@ with DAG(
 
     def main(**context):
         conf = context["dag_run"].conf or {}
-        new_too_slow_tasks, new_too_fast_tasks = context_params_to_ignorable_base_problematic_task_instances(
-            conf
-        )
+        (
+            new_too_slow_tasks,
+            new_too_fast_tasks,
+        ) = context_params_to_ignorable_base_problematic_task_instances(conf)
         raw_storage_str = Variable.get(PROBLEMATIC_TIS_VAR_NAME, None)
-        prev_raw_storage = {
-            "too_fast": {},
-            "too_slow": {}
-        }
+        prev_raw_storage = {"too_fast": {}, "too_slow": {}}
         if raw_storage_str is not None:
             prev_raw_storage = json.loads(raw_storage_str)
         prev_too_slow_tasks, prev_too_fast_tasks, no = get_previous_problematic_tasks(
@@ -192,20 +192,21 @@ with DAG(
             prev_too_slow_task_instances=prev_too_slow_tasks,
             prev_too_fast_task_instances=prev_too_fast_tasks,
             new_too_slow_task_instances=new_too_slow_tasks,
-            new_too_fast_task_instances=new_too_fast_tasks
+            new_too_fast_task_instances=new_too_fast_tasks,
         )
 
         for too_slow_task in prev_too_slow_tasks:
             prev_raw_storage["too_slow"] = add_problematic_task_instance_to_storage_sub_dict(
-                problematic_ti=too_slow_task, storage_sub_dict=prev_raw_storage["too_slow"])
+                problematic_ti=too_slow_task, storage_sub_dict=prev_raw_storage["too_slow"]
+            )
 
         for too_fast_task in prev_too_fast_tasks:
             prev_raw_storage["too_fast"] = add_problematic_task_instance_to_storage_sub_dict(
-                problematic_ti=too_fast_task, storage_sub_dict=prev_raw_storage["too_fast"])
+                problematic_ti=too_fast_task, storage_sub_dict=prev_raw_storage["too_fast"]
+            )
 
         save_subsequent_dags_state(
-            too_slow_state=prev_raw_storage["too_slow"],
-            too_fast_state=prev_raw_storage["too_fast"]
+            too_slow_state=prev_raw_storage["too_slow"], too_fast_state=prev_raw_storage["too_fast"]
         )
 
     PythonOperator(task_id="main", python_callable=main)

@@ -4,19 +4,12 @@ import airflow
 from airflow.utils.task_group import TaskGroup
 
 from airflow_utils.bq_utils import run_sql_update
-from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.skip_utils import skip_if_specified
+from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 from airflow_utils.misc import store_variable_current_time
 
-config = get_dag_config(__file__)
-if config is None:
-    raise Exception("DAG Config not found")
+config = get_dag_config_unsafe(__file__)
 
 alert_email_recipients = config["alert_emails_csv"].split(",")
-# AIRFLOW SETUP
-OWNER = "ML team"
-RETRIES = 1
-RETRY_DELAY = datetime.timedelta(minutes=10)
 
 
 # --------- DAG definition
@@ -28,16 +21,7 @@ with airflow.DAG(
     start_date=datetime.datetime(2023, 3, 10),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
-    default_args={
-        "owner": OWNER,
-        "retries": RETRIES,
-        "retry_delay": RETRY_DELAY,
-        "pre_execute": skip_if_specified,
-        "trigger_rule": "none_failed",
-        "email_on_retry": False,
-        "email_on_failure": True,
-        "email": alert_email_recipients,
-    },
+    default_args=make_dag_args(email=alert_email_recipients),
 ) as dag:
     task_groups = {}
     kwargs = {"dataset": "serving_analytics", "config": config}
