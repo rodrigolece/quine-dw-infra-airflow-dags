@@ -8,7 +8,7 @@ from airflow.operators.python import get_current_context
 from airflow.decorators import task
 
 from airflow_utils.bq_utils import export_dw_table, purge_bt_rows_before_date, add_rows_to_bt_tables
-from airflow_utils.dag_configs import get_dag_config
+from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 from airflow_utils.gcp_admin_utils import (
     await_queue_exhaustion,
     create_replicaset,
@@ -25,16 +25,9 @@ from airflow_utils.misc import (
     BT_UPDATE_TABLE_DATE_STR_PREFIX,
     store_variable_current_time,
 )
-from airflow_utils.skip_utils import skip_if_specified
 
-config = get_dag_config(__file__)
-if config is None:
-    raise Exception("DAG Config not found")
+config = get_dag_config_unsafe(__file__)
 
-alert_email_recipients = config["alert_emails_csv"].split(",")
-OWNER = "ML team"
-RETRIES = 1
-RETRY_DELAY = datetime.timedelta(minutes=10)
 
 NODES_NUMBER = 1
 PODS_NUMBER = 4
@@ -210,16 +203,7 @@ with airflow.DAG(
     start_date=datetime.datetime(2023, 3, 29),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
-    default_args={
-        "owner": OWNER,
-        "retries": RETRIES,
-        "retry_delay": RETRY_DELAY,
-        "pre_execute": skip_if_specified,
-        "trigger_rule": "none_failed",
-        "email_on_retry": False,
-        "email_on_failure": True,
-        "email": alert_email_recipients,
-    },
+    default_args=make_dag_args(config=config),
 ) as dag:
     override_with_tables = False
 

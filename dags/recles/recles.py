@@ -5,29 +5,16 @@ import airflow
 from airflow.operators import bash
 from airflow.providers.http.operators.http import SimpleHttpOperator
 from airflow.providers.http.sensors.http import HttpSensor
-from airflow_utils.dag_configs import get_dag_config
+from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 from airflow.models import Variable
 
 from airflow_utils.gcp_admin_utils import purge_collection
 from airflow_utils.misc import store_variable_current_time
 
-config = get_dag_config(__file__)
-if config is None:
-    raise Exception("DAG Config not found")
-
-alert_email_recipients = config["alert_emails_csv"].split(",")
+config = get_dag_config_unsafe(__file__)
 _IX_SLEEP_TASKS = 0
 
 YESTERDAY = datetime.datetime.now() - datetime.timedelta(days=1)
-default_args = {
-    "email_on_retry": False,
-    "email_on_failure": True,
-    "email": alert_email_recipients,
-    "owner": "ML Team",
-    "retries": 1,
-    "retry_delay": datetime.timedelta(minutes=10),
-    "start_date": YESTERDAY,
-}
 
 # during our 300k run, we've had peaks of
 
@@ -231,7 +218,7 @@ with airflow.DAG(
     "catchup=False",
     schedule_interval=None,
     is_paused_upon_creation=config["dag_is_paused_upon_creation"],
-    default_args=default_args,
+    default_args=make_dag_args(config=config, start_date=YESTERDAY),
     max_active_runs=1,
     # TODO: figure out how the hell this works
     # params={

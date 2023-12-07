@@ -6,14 +6,14 @@
 
 # import airflow
 # from airflow.providers.http.operators.http import SimpleHttpOperator
-# from airflow_utils.dag_configs import get_dag_config
+# from airflow_utils.dag_configs import get_dag_config_unsafe
 # from airflow.models import Variable
 
-# config = get_dag_config(__file__)
+# config = get_dag_config_unsafe(__file__)
 # alert_email_recipients = config["alert_emails_csv"].split(",")
 # # AIRFLOW SETUP
 # OWNER = "ML team"
-# RETRIES = 1
+#
 # RETRY_DELAY = datetime.timedelta(minutes=10)
 # YESTERDAY = datetime.datetime.now() - datetime.timedelta(days=1)
 # SKIPPED_AS_SUCCESS = False  # Not used

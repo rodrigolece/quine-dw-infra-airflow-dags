@@ -3,36 +3,17 @@ import datetime
 import airflow
 
 from airflow_utils.bq_utils import run_sql_update
-from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.skip_utils import skip_if_specified
+from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 from airflow_utils.misc import store_variable_current_time
 
-config = get_dag_config(__file__)
-if config is None:
-    raise Exception("DAG Config not found")
-
-alert_email_recipients = config["alert_emails_csv"].split(",")
-# AIRFLOW SETUP
-OWNER = "ML team"
-RETRIES = 1
-RETRY_DELAY = datetime.timedelta(minutes=10)
-
+config = get_dag_config_unsafe(__file__)
 
 with airflow.DAG(
     config["dag_name"],
     "catchup=False",
     start_date=datetime.datetime(2023, 2, 23),
     schedule_interval=None,
-    default_args={
-        "owner": OWNER,
-        "retries": RETRIES,
-        "retry_delay": RETRY_DELAY,
-        "pre_execute": skip_if_specified,
-        "trigger_rule": "none_failed",
-        "email_on_retry": False,
-        "email_on_failure": True,
-        "email": alert_email_recipients,
-    },
+    default_args=make_dag_args(config=config),
 ) as dag:
     # pylint: disable=expression-not-assigned
     (

@@ -13,25 +13,17 @@ from airflow_utils.bq_utils import (
     run_sql_insert,
     run_sql_update,
 )
-from airflow_utils.dag_configs import get_dag_config
+from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 from airflow_utils.misc import (
     BT_UPDATE_TABLE_DATE_STR_PREFIX,
     run_sub_dag_v2,
     store_variable_current_time,
 )
-from airflow_utils.skip_utils import skip_if_specified
 
-config = get_dag_config(__file__)
-if config is None:
-    raise Exception("DAG Config not found")
+config = get_dag_config_unsafe(__file__)
+
 
 get_table_num_rows_wcfg = partial(get_table_num_rows, config=config)
-
-alert_email_recipients = config["alert_emails_csv"].split(",")
-OWNER = "ML team"
-RETRIES = 1
-RETRY_DELAY = datetime.timedelta(minutes=10)
-SKIPPED_AS_SUCCESS = False  # Not used
 
 
 NODES_NUMBER = 1
@@ -108,16 +100,7 @@ with airflow.DAG(
     start_date=datetime.datetime(2023, 5, 15),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
-    default_args={
-        "owner": OWNER,
-        "retries": RETRIES,
-        "retry_delay": RETRY_DELAY,
-        "pre_execute": skip_if_specified,
-        "trigger_rule": "none_failed",
-        "email_on_retry": False,
-        "email_on_failure": True,
-        "email": alert_email_recipients,
-    },
+    default_args=make_dag_args(config=config),
 ) as dag:
     # >> get_table_num_rows("_internal", "source_gql_issue_metadata")
     data_daily_quine_users_pr_dump_nrows = "{{ task_instance.xcom_pull(task_ids='cr_bq_numrows-temp.quine_users_daily_pr_dump_for_inference') }}"

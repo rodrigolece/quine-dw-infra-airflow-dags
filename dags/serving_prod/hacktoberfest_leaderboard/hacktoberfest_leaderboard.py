@@ -5,20 +5,10 @@ from airflow.providers.http.operators.http import SimpleHttpOperator
 from airflow.models import Variable
 
 from airflow_utils.bq_utils import run_sql_update
-from airflow_utils.dag_configs import get_dag_config
-from airflow_utils.skip_utils import skip_if_specified
+from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 from airflow_utils.misc import CR_PSK, store_variable_current_time
 
-config = get_dag_config(__file__)
-if config is None:
-    raise Exception("DAG Config not found")
-
-alert_email_recipients = config["alert_emails_csv"].split(",")
-# AIRFLOW SETUP
-OWNER = "ML team"
-RETRIES = 1
-RETRY_DELAY = datetime.timedelta(minutes=10)
-SKIPPED_AS_SUCCESS = False  # Not used
+config = get_dag_config_unsafe(__file__)
 
 
 with airflow.DAG(
@@ -26,16 +16,7 @@ with airflow.DAG(
     catchup=config["dag_catchup"],
     start_date=datetime.datetime(2023, 9, 29),
     schedule_interval=config["dag_schedule_interval"],
-    default_args={
-        "owner": OWNER,
-        "retries": RETRIES,
-        "retry_delay": RETRY_DELAY,
-        "pre_execute": skip_if_specified,
-        "trigger_rule": "none_failed",
-        "email_on_retry": False,
-        "email_on_failure": True,
-        "email": alert_email_recipients,
-    },
+    default_args=make_dag_args(config=config),
 ) as dag:
     users_update = run_sql_update("serving_prod", "hacktoberfest_leaderboard_users", config=config)
     repos_update = run_sql_update("serving_prod", "hacktoberfest_leaderboard_repos", config=config)

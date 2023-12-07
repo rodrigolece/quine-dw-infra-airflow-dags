@@ -29,16 +29,19 @@ from airflow.decorators import task
 from airflow.models import Variable
 from airflow.operators.python import PythonOperator
 from airflow.utils.session import provide_session
-from airflow_utils.dag_configs import get_dag_config
+from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 from airflow_utils.emails import send_email
 from dateutil import parser
 
-from airflow_utils.execution_supervisor import BaseProblematicTaskInstance, \
-    get_previous_problematic_tasks, MutedProblematicTaskInstance, \
-    ProblematicTaskInstanceWithDurations, ProblematicTaskInstanceMuteRule
+from airflow_utils.execution_supervisor import (
+    BaseProblematicTaskInstance,
+    get_previous_problematic_tasks,
+    MutedProblematicTaskInstance,
+    ProblematicTaskInstanceWithDurations,
+    ProblematicTaskInstanceMuteRule,
+)
 
-config = get_dag_config(__file__)
-alert_email_recipients = config["alert_emails_csv"].split(",")
+config = get_dag_config_unsafe(__file__)
 
 # section: MISC
 PROBLEMATIC_TIS_VAR_NAME = "too_lazy_or_too_speedy_tis"
@@ -194,28 +197,32 @@ SELECT
     aggregate_values.avg_duration as avg_duration,
     aggregate_values.median_duration as median_duration,
     valid_rescheduled_tis.min_start_date as min_start_date
-FROM valid_rescheduled_tis 
+FROM valid_rescheduled_tis
 LEFT JOIN aggregate_values
 ON (aggregate_values.dag_id = valid_rescheduled_tis.dag_id AND aggregate_values.task_id = valid_rescheduled_tis.task_id) ORDER BY valid_rescheduled_tis.min_start_date DESC;
 """
 # end section: SQL scripts
+
 
 # start section: custom mute rules
 def mute_rule_await_gcs_to_bt_queue(
     current_duration: float,
     average_duration: float,
     median_duration: float,
-    all_past_scheduled_runs: List[ProblematicTaskInstanceWithDurations]
+    all_past_scheduled_runs: List[ProblematicTaskInstanceWithDurations],
 ) -> bool:
     # the median duration is either ~25 min or ~1hr:53 min, depending on the day it runs
     # this method mutes the alert if the previous run took closer to
 
     # get a list of previous runs. Note: all_past_scheduled_runs already comes ordered DESC by
     # min(start_date) (grouped by dag_id, task_id, run_id)
-    past_runs = list(filter(
-        lambda x: x.dag_id == "env_prod_fast_serve_update_daily" and x.task_id == "await_gcs_to_bt_queue_finish",
-        all_past_scheduled_runs
-    ))
+    past_runs = list(
+        filter(
+            lambda x: x.dag_id == "env_prod_fast_serve_update_daily"
+            and x.task_id == "await_gcs_to_bt_queue_finish",
+            all_past_scheduled_runs,
+        )
+    )
 
     # take the previous run if exists
     previous_run = None
@@ -225,8 +232,8 @@ def mute_rule_await_gcs_to_bt_queue(
         # can't apply rule, since we don't have a prev run; therefore, the mute rule should not apply
         return False
 
-    in_seconds_25_min = 1500 # 25 * 60
-    in_seconds_1_hr_48_min = 6480 # (60 * 60) + (48 * 60)
+    in_seconds_25_min = 1500  # 25 * 60
+    in_seconds_1_hr_48_min = 6480  # (60 * 60) + (48 * 60)
     # i-a luat 6458 data trecuta
     # past: 6480
     # current: 1538
@@ -234,14 +241,14 @@ def mute_rule_await_gcs_to_bt_queue(
     prev_is_around_1hr_53min = previous_run.current_duration > (0.8 * in_seconds_1_hr_48_min)
 
     # if the previous run was around 1 hr 53 min and the current one is faster than it should be, then it's a valid alert
-    cur_is_faster_than_should_be = (current_duration < (0.8 * in_seconds_25_min))
-    cur_is_slower_than_should_be = (current_duration > (1.2 * in_seconds_25_min))
+    cur_is_faster_than_should_be = current_duration < (0.8 * in_seconds_25_min)
+    cur_is_slower_than_should_be = current_duration > (1.2 * in_seconds_25_min)
     if prev_is_around_1hr_53min and (cur_is_faster_than_should_be or cur_is_slower_than_should_be):
         return False
 
     # if the previous run was around 25 min and the current one is faster or slow than it should be, then it's a valid alert
-    cur_is_faster_than_should_be = (current_duration < (0.8 * in_seconds_1_hr_48_min))
-    cur_is_slower_than_should_be = (current_duration > (1.2 * in_seconds_1_hr_48_min))
+    cur_is_faster_than_should_be = current_duration < (0.8 * in_seconds_1_hr_48_min)
+    cur_is_slower_than_should_be = current_duration > (1.2 * in_seconds_1_hr_48_min)
     if prev_is_around_25_min and (cur_is_faster_than_should_be or cur_is_slower_than_should_be):
         return False
 
@@ -253,7 +260,7 @@ def mute_await_user_commit_details_queue(
     current_duration: float,
     average_duration: float,
     median_duration: float,
-    all_past_scheduled_runs: List[ProblematicTaskInstanceWithDurations]
+    all_past_scheduled_runs: List[ProblematicTaskInstanceWithDurations],
 ):
     # this task's run time is highly variable. We want it muted at all times
     return True
@@ -263,35 +270,37 @@ def mute_wait_for_var_env_prod_fast_serve_update_daily(
     current_duration: float,
     average_duration: float,
     median_duration: float,
-    all_past_scheduled_runs: List[ProblematicTaskInstanceWithDurations]
+    all_past_scheduled_runs: List[ProblematicTaskInstanceWithDurations],
 ):
     # this task's run time is highly variable. We want it muted at all times
     return True
+
 
 # Collection of custom mute rules. This gets scanned every time this DAG runs and
 custom_rules: List[ProblematicTaskInstanceMuteRule] = [
     ProblematicTaskInstanceMuteRule(
         dag_id="env_prod_fast_serve_update_daily",
         task_id="await_gcs_to_bt_queue_finish",
-        should_mute=mute_rule_await_gcs_to_bt_queue
+        should_mute=mute_rule_await_gcs_to_bt_queue,
     ),
     ProblematicTaskInstanceMuteRule(
         dag_id="env_prod_user_commits_scrape",
         task_id="await_user_commit_details_queue",
-        should_mute=mute_await_user_commit_details_queue
+        should_mute=mute_await_user_commit_details_queue,
     ),
     ProblematicTaskInstanceMuteRule(
         dag_id="env_prod_user_issue_recommendations_daily",
         task_id="fast_serve_update_daily.wait_for_var_env_prod_fast_serve_update_daily",
-        should_mute=mute_wait_for_var_env_prod_fast_serve_update_daily
-    )
+        should_mute=mute_wait_for_var_env_prod_fast_serve_update_daily,
+    ),
 ]
 # end section: custom mute rules
+
 
 # start section: util methods
 def apply_custom_mute_rules(
     all_past_scheduled_runs: List[ProblematicTaskInstanceWithDurations],
-    to_alert_task_instances: List[ProblematicTaskInstanceWithDurations]
+    to_alert_task_instances: List[ProblematicTaskInstanceWithDurations],
 ) -> List[ProblematicTaskInstanceWithDurations]:
     """
     Checks if custom mute rules should apply and removes tasks that are muted from
@@ -301,6 +310,7 @@ def apply_custom_mute_rules(
     :param to_alert_task_instances:
     :return:
     """
+
     def mute_rule_exists_and_applies(task: ProblematicTaskInstanceWithDurations) -> bool:
         for custom_rule in custom_rules:
             if custom_rule.dag_id == task.dag_id and custom_rule.task_id == task.task_id:
@@ -308,15 +318,12 @@ def apply_custom_mute_rules(
                     task.current_duration,
                     task.average_duration,
                     task.median_duration,
-                    all_past_scheduled_runs
+                    all_past_scheduled_runs,
                 )
         return False
 
     # select all alerts that should NOT be muted
-    return list(filter(
-        lambda x: not mute_rule_exists_and_applies(x),
-        to_alert_task_instances)
-    )
+    return list(filter(lambda x: not mute_rule_exists_and_applies(x), to_alert_task_instances))
 
 
 def save_subsequent_dags_state(too_slow_state: dict, too_fast_state: dict):
@@ -327,17 +334,13 @@ def save_subsequent_dags_state(too_slow_state: dict, too_fast_state: dict):
     :param too_fast_state:
     :return:
     """
-    new_state = {
-        "too_fast": too_fast_state,
-        "too_slow": too_slow_state
-    }
+    new_state = {"too_fast": too_fast_state, "too_slow": too_slow_state}
     print(f"Saving new state... {json.dumps(new_state)}")
     Variable.set(PROBLEMATIC_TIS_VAR_NAME, json.dumps(new_state))
 
 
 def get_to_alert_problematic_tasks_and_new_state(
-        old_storage: dict,
-        new_problematic_task_instances: List[ProblematicTaskInstanceWithDurations]
+    old_storage: dict, new_problematic_task_instances: List[ProblematicTaskInstanceWithDurations]
 ) -> Tuple[List[ProblematicTaskInstanceWithDurations], dict]:
     """
     Add new problematic tasks to a state variable dict and return all tasks that we haven't alerted
@@ -372,10 +375,9 @@ def get_to_alert_problematic_tasks_and_new_state(
                 if "last_acknowledged_problematic_run_id" not in old_storage[task_key]:
                     old_storage[task_key]["last_acknowledged_problematic_run_id"] = None
                 # keep track of this run id, so we don't count it in when computing averages
-                old_storage[task_key]["ignorable_run_id_and_date_in_last_60_days"].append({
-                    "run_date": time.time(),
-                    "run_id": problematic_ti.run_id
-                })
+                old_storage[task_key]["ignorable_run_id_and_date_in_last_60_days"].append(
+                    {"run_date": time.time(), "run_id": problematic_ti.run_id}
+                )
                 problematic_tasks.append(problematic_ti)
         else:
             # completely new problematic DAG here
@@ -384,29 +386,32 @@ def get_to_alert_problematic_tasks_and_new_state(
             old_storage[task_key] = {
                 "alert_sent_date": current_time,
                 "last_alerted_run_id": problematic_ti.run_id,
-                "ignorable_run_id_and_date_in_last_60_days": [{
-                    "run_date": time.time(),
-                    "run_id": problematic_ti.run_id
-                }],
-                "last_acknowledged_problematic_run_id": None
+                "ignorable_run_id_and_date_in_last_60_days": [
+                    {"run_date": time.time(), "run_id": problematic_ti.run_id}
+                ],
+                "last_acknowledged_problematic_run_id": None,
             }
             if "last_acknowledged_problematic_run_id" not in old_storage[task_key]:
                 old_storage[task_key]["last_acknowledged_problematic_run_id"] = None
 
         # remove TIs older than 60 days from old_storage
         old_storage[task_key]["ignorable_run_id_and_date_in_last_60_days"] = [
-            old_run for old_run in old_storage[task_key]["ignorable_run_id_and_date_in_last_60_days"] if current_time - old_run["run_date"] < 60 * one_day_in_seconds
+            old_run
+            for old_run in old_storage[task_key]["ignorable_run_id_and_date_in_last_60_days"]
+            if current_time - old_run["run_date"] < 60 * one_day_in_seconds
         ]
 
     print(f"returning problematic tasks: {problematic_tasks}")
     # It's actually the new storage new. Don't shoot (:
     return problematic_tasks, old_storage
 
+
 def build_email_body(base_url: str, tasks: List[ProblematicTaskInstanceWithDurations]) -> str:
     list_of_tasks_strs = []
     for task in tasks:
         print(f"EMAIL LINK: {base_url}/dags/{task.dag_id}/grid")
-        list_of_tasks_strs.append(f"""
+        list_of_tasks_strs.append(
+            f"""
 <h3>DAG: {task.dag_id}</h3>
 <div>
 <br>👉 <b>Task</b>: {task.task_id} <a href="{base_url}/dags/{task.dag_id}/grid">Link</a>👈
@@ -415,13 +420,14 @@ def build_email_body(base_url: str, tasks: List[ProblematicTaskInstanceWithDurat
 <br>⏱️ <b>Average execution time in last 60 days</b>: {str(datetime.timedelta(seconds=task.average_duration)).split(".")[0]}
 <br>🪪 <b>Run id</b>: {task.run_id}
 </div>
-""")
-    return '\n\n'.join(list_of_tasks_strs)
+"""
+        )
+    return "\n\n".join(list_of_tasks_strs)
 
 
 def build_ignorable_tasks_sql_values_str(
-        too_slow_tasks: List[BaseProblematicTaskInstance],
-        too_fast_tasks: List[BaseProblematicTaskInstance]
+    too_slow_tasks: List[BaseProblematicTaskInstance],
+    too_fast_tasks: List[BaseProblematicTaskInstance],
 ) -> Tuple[str, str]:
     """
     Utility method that builds a SQL VALUES string with tasks to ignore. To be later injected  in
@@ -437,27 +443,27 @@ def build_ignorable_tasks_sql_values_str(
     too_fast_sql_str = "(NULL, NULL, NULL)"
     if len(too_slow_tasks) > 0:
         for task in too_slow_tasks:
-            too_slow_partial_strs.append(
-                f"('{task.dag_id}', '{task.task_id}', '{task.run_id}')")
+            too_slow_partial_strs.append(f"('{task.dag_id}', '{task.task_id}', '{task.run_id}')")
             for prev_task_run_ids in task.ignorable_run_ids_in_last_60_days:
                 too_slow_partial_strs.append(
-                    f"('{task.dag_id}', '{task.task_id}', '{prev_task_run_ids}')")
+                    f"('{task.dag_id}', '{task.task_id}', '{prev_task_run_ids}')"
+                )
         too_slow_sql_str = ", ".join(too_slow_partial_strs)
     if len(too_fast_tasks) > 0:
         for task in too_fast_tasks:
-            too_fast_partial_strs.append(
-                f"('{task.dag_id}', '{task.task_id}', '{task.run_id}')")
+            too_fast_partial_strs.append(f"('{task.dag_id}', '{task.task_id}', '{task.run_id}')")
             for prev_task_run_ids in task.ignorable_run_ids_in_last_60_days:
                 too_fast_partial_strs.append(
-                    f"('{task.dag_id}', '{task.task_id}', '{prev_task_run_ids}')")
+                    f"('{task.dag_id}', '{task.task_id}', '{prev_task_run_ids}')"
+                )
 
         too_fast_sql_str = ", ".join(too_fast_partial_strs)
     return too_slow_sql_str, too_fast_sql_str
 
 
 def correct_rescheduled_tasks_durations(
-        mixed_tasks: List[ProblematicTaskInstanceWithDurations],
-        rescheduled_tasks: List[ProblematicTaskInstanceWithDurations]
+    mixed_tasks: List[ProblematicTaskInstanceWithDurations],
+    rescheduled_tasks: List[ProblematicTaskInstanceWithDurations],
 ) -> List[ProblematicTaskInstanceWithDurations]:
     """
     Scheduled tasks feature their last instance execution time, when coming straight out of the
@@ -475,9 +481,9 @@ def correct_rescheduled_tasks_durations(
         # from the rescheduled task
         for rescheduled_task in rescheduled_tasks:
             if (
-                    mixed_task.dag_id == rescheduled_task.dag_id
-                    and mixed_task.task_id == rescheduled_task.task_id
-                    and mixed_task.run_id == rescheduled_task.run_id
+                mixed_task.dag_id == rescheduled_task.dag_id
+                and mixed_task.task_id == rescheduled_task.task_id
+                and mixed_task.run_id == rescheduled_task.run_id
             ):
                 processed_task = ProblematicTaskInstanceWithDurations(
                     dag_id=mixed_task.dag_id,
@@ -487,7 +493,7 @@ def correct_rescheduled_tasks_durations(
                     last_acknowledged_problematic_run_id=mixed_task.last_acknowledged_problematic_run_id,
                     current_duration=rescheduled_task.current_duration,
                     average_duration=rescheduled_task.average_duration,
-                    median_duration=rescheduled_task.median_duration
+                    median_duration=rescheduled_task.median_duration,
                 )
                 processed_tasks.append(processed_task)
                 is_rescheduled_task = True
@@ -502,7 +508,7 @@ def correct_rescheduled_tasks_durations(
                 last_acknowledged_problematic_run_id=mixed_task.last_acknowledged_problematic_run_id,
                 current_duration=mixed_task.current_duration,
                 average_duration=mixed_task.average_duration,
-                median_duration=mixed_task.median_duration
+                median_duration=mixed_task.median_duration,
             )
             processed_tasks.append(processed_task)
 
@@ -510,7 +516,7 @@ def correct_rescheduled_tasks_durations(
 
 
 def sql_problematic_tasks_to_ti_with_durations(
-        raw_new_problematic_tasks: List[Any]
+    raw_new_problematic_tasks: List[Any],
 ) -> List[ProblematicTaskInstanceWithDurations]:
     """
     Helper method that converts PostgreSQL output to ProblematicTaskInstanceWithDurations instances
@@ -520,39 +526,42 @@ def sql_problematic_tasks_to_ti_with_durations(
     """
     tis: List[ProblematicTaskInstanceWithDurations] = []
     for tsk in raw_new_problematic_tasks:
-        tis.append(ProblematicTaskInstanceWithDurations(
-            dag_id=tsk[0],
-            task_id=tsk[1],
-            run_id=tsk[2],
-            current_duration=tsk[3],
-            average_duration=tsk[4],
-            median_duration=tsk[5],
-            # we don't know these yet
-            ignorable_run_ids_in_last_60_days=[],
-            last_acknowledged_problematic_run_id=None
-        ))
+        tis.append(
+            ProblematicTaskInstanceWithDurations(
+                dag_id=tsk[0],
+                task_id=tsk[1],
+                run_id=tsk[2],
+                current_duration=tsk[3],
+                average_duration=tsk[4],
+                median_duration=tsk[5],
+                # we don't know these yet
+                ignorable_run_ids_in_last_60_days=[],
+                last_acknowledged_problematic_run_id=None,
+            )
+        )
     return tis
 
 
 def compare_multiplied_datetime(
-        date1: int,
-        operator: Literal['<', '>'],
-        second_date_multiplier: float,
-        date2: int
+    date1: int, operator: Literal["<", ">"], second_date_multiplier: float, date2: int
 ) -> bool:
-    if operator == '>':
+    if operator == ">":
         return date1 > (second_date_multiplier * date2)
-    if operator == '<':
+    if operator == "<":
         return date1 < (second_date_multiplier * date2)
     raise ValueError(f"Can't compare datetime_percentages. Unknown operator '{operator}'.")
 
 
 def check_ti_muted(
-        ti: BaseProblematicTaskInstance,
-        muted_tasks: List[MutedProblematicTaskInstance]
+    ti: BaseProblematicTaskInstance, muted_tasks: List[MutedProblematicTaskInstance]
 ) -> bool:
     for muted_task in muted_tasks:
-        if ti.dag_id == muted_task.dag_id and ti.task_id == muted_task.task_id and ti.run_id == muted_task.run_id and muted_task.alert_muted:
+        if (
+            ti.dag_id == muted_task.dag_id
+            and ti.task_id == muted_task.task_id
+            and ti.run_id == muted_task.run_id
+            and muted_task.alert_muted
+        ):
             return True
 
 
@@ -573,17 +582,15 @@ def _fetch_too_fast_or_too_slow_tasks(session=None, **kwargs):
     if raw_storage_str is not None:
         old_raw_storage = json.loads(raw_storage_str)
     else:
-        old_raw_storage = {
-            "too_fast": {},
-            "too_slow": {}
-        }
-    too_slow_ignorable_tasks, \
-    too_fast_ignorable_tasks, \
-    alert_muted_tasks = get_previous_problematic_tasks(old_raw_storage)
+        old_raw_storage = {"too_fast": {}, "too_slow": {}}
+    (
+        too_slow_ignorable_tasks,
+        too_fast_ignorable_tasks,
+        alert_muted_tasks,
+    ) = get_previous_problematic_tasks(old_raw_storage)
     # we ignore these when we build the average execution time statistic
     slow_tasks_sql_str, fast_tasks_sql_str = build_ignorable_tasks_sql_values_str(
-        too_slow_tasks=too_slow_ignorable_tasks,
-        too_fast_tasks=too_fast_ignorable_tasks
+        too_slow_tasks=too_slow_ignorable_tasks, too_fast_tasks=too_fast_ignorable_tasks
     )
 
     # Fetch from db:
@@ -595,62 +602,72 @@ def _fetch_too_fast_or_too_slow_tasks(session=None, **kwargs):
     # Out of these lists, we filter out
     sql_tasks_still_running = session.execute(
         sql_cmd_average_and_current_durations_still_running.format(
-            ignorable_slow_tis=slow_tasks_sql_str)
+            ignorable_slow_tis=slow_tasks_sql_str
+        )
     )
 
     sql_tasks_finished_running = session.execute(
         sql_cmd_average_and_last_duration_finished_running.format(
-            ignorable_fast_tis=fast_tasks_sql_str)
+            ignorable_fast_tis=fast_tasks_sql_str
+        )
     )
-    sql_tasks_rescheduled = session.execute(sql_cmd_rescheduled_tasks.format(
-        previous_problematic_runs=slow_tasks_sql_str + ', ' + fast_tasks_sql_str
-    ))
+    sql_tasks_rescheduled = session.execute(
+        sql_cmd_rescheduled_tasks.format(
+            previous_problematic_runs=slow_tasks_sql_str + ", " + fast_tasks_sql_str
+        )
+    )
 
-    rescheduled_tasks_with_durations = sql_problematic_tasks_to_ti_with_durations((
-        sql_tasks_rescheduled
-    ))
+    rescheduled_tasks_with_durations = sql_problematic_tasks_to_ti_with_durations(
+        (sql_tasks_rescheduled)
+    )
 
     # Rescheduled tasks' durations are not aggregated by default, i.e. we only get the last
     # rescheduled run's duration, not min(start_time) - max(end_time). We fix this here
     still_running_tasks_with_durations = correct_rescheduled_tasks_durations(
-        mixed_tasks=sql_problematic_tasks_to_ti_with_durations(
-            sql_tasks_still_running
-        ),
-        rescheduled_tasks=rescheduled_tasks_with_durations
+        mixed_tasks=sql_problematic_tasks_to_ti_with_durations(sql_tasks_still_running),
+        rescheduled_tasks=rescheduled_tasks_with_durations,
     )
 
     last_finished_tasks_with_durations = correct_rescheduled_tasks_durations(
-        mixed_tasks=sql_problematic_tasks_to_ti_with_durations(
-            sql_tasks_finished_running
-        ),
-        rescheduled_tasks=rescheduled_tasks_with_durations
+        mixed_tasks=sql_problematic_tasks_to_ti_with_durations(sql_tasks_finished_running),
+        rescheduled_tasks=rescheduled_tasks_with_durations,
     )
 
     # We don't trigger alerts for tasks that take less than 10 min
     longer_than_10_min_running_tasks_with_duration: List[
-        ProblematicTaskInstanceWithDurations] = list(filter(
+        ProblematicTaskInstanceWithDurations
+    ] = list(
+        filter(
             lambda x: (x.median_duration > 600) and (x.median_duration - x.current_duration) > 600,
-            still_running_tasks_with_durations
-    ))
+            still_running_tasks_with_durations,
+        )
+    )
 
     longer_than_10_min_finished_tasks_with_duration: List[
-        ProblematicTaskInstanceWithDurations] = list(filter(
+        ProblematicTaskInstanceWithDurations
+    ] = list(
+        filter(
             lambda x: (x.median_duration > 600) and (x.median_duration - x.current_duration) > 600,
-            last_finished_tasks_with_durations
-    ))
+            last_finished_tasks_with_durations,
+        )
+    )
 
     # Get a list of tasks that take more than 1.2 * their previous runs median duration
-    too_slow_tasks_with_durations: List[ProblematicTaskInstanceWithDurations] = list(filter(
-        lambda x: compare_multiplied_datetime(x.current_duration, '>', 1.2, x.median_duration),
-        longer_than_10_min_running_tasks_with_duration
-    ))
+    too_slow_tasks_with_durations: List[ProblematicTaskInstanceWithDurations] = list(
+        filter(
+            lambda x: compare_multiplied_datetime(x.current_duration, ">", 1.2, x.median_duration),
+            longer_than_10_min_running_tasks_with_duration,
+        )
+    )
 
     # Get a list of tasks that take less than 0.8 * their previous runs median duration
-    too_fast_tasks_with_durations: List[ProblematicTaskInstanceWithDurations] = list(filter(
-        lambda x: compare_multiplied_datetime(x.current_duration, '<', 0.8, x.median_duration),
-        # lambda x: x.current_duration.total_seconds() < (0.8 * x.average_duration.total_seconds()),
-        longer_than_10_min_finished_tasks_with_duration
-    ))
+    too_fast_tasks_with_durations: List[ProblematicTaskInstanceWithDurations] = list(
+        filter(
+            lambda x: compare_multiplied_datetime(x.current_duration, "<", 0.8, x.median_duration),
+            # lambda x: x.current_duration.total_seconds() < (0.8 * x.average_duration.total_seconds()),
+            longer_than_10_min_finished_tasks_with_duration,
+        )
+    )
 
     # Save these new problematic tasks in a (permanent) state variable and get back all tasks that
     # we haven't alerted for in the last 24 hrs. We use this state to keep track of tasks that we
@@ -664,17 +681,21 @@ def _fetch_too_fast_or_too_slow_tasks(session=None, **kwargs):
     )
 
     # filter out tasks that have been manually muted (via the execution_supervisor_ignore_tasks DAG)
-    to_alert_not_muted_slow_tasks = list(filter(lambda x: not check_ti_muted(x, alert_muted_tasks), to_alert_slow_tasks))
-    to_alert_not_muted_fast_tasks = list(filter(lambda x: not check_ti_muted(x, alert_muted_tasks), to_alert_fast_tasks))
+    to_alert_not_muted_slow_tasks = list(
+        filter(lambda x: not check_ti_muted(x, alert_muted_tasks), to_alert_slow_tasks)
+    )
+    to_alert_not_muted_fast_tasks = list(
+        filter(lambda x: not check_ti_muted(x, alert_muted_tasks), to_alert_fast_tasks)
+    )
 
     # apply custom mute rules
     to_alert_no_custom_mute_slow_tasks = apply_custom_mute_rules(
         all_past_scheduled_runs=rescheduled_tasks_with_durations,
-        to_alert_task_instances=to_alert_not_muted_slow_tasks
+        to_alert_task_instances=to_alert_not_muted_slow_tasks,
     )
     to_alert_no_custom_mute_fast_tasks = apply_custom_mute_rules(
         all_past_scheduled_runs=rescheduled_tasks_with_durations,
-        to_alert_task_instances=to_alert_not_muted_fast_tasks
+        to_alert_task_instances=to_alert_not_muted_fast_tasks,
     )
 
     # FINALLY save the new dags state
@@ -684,16 +705,14 @@ def _fetch_too_fast_or_too_slow_tasks(session=None, **kwargs):
     too_slow_tasks_dict_list = list(map(lambda a: a.__dict__, to_alert_no_custom_mute_slow_tasks))
     too_fast_tasks_dict_list = list(map(lambda a: a.__dict__, to_alert_no_custom_mute_fast_tasks))
 
-    print(f'pushing too slow tasks to xcom {json.dumps(too_slow_tasks_dict_list)}')
+    print(f"pushing too slow tasks to xcom {json.dumps(too_slow_tasks_dict_list)}")
     # # make the list of problematic tasks available to subsequent (send email) tasks
-    kwargs['ti'].xcom_push(
-        key="execution_supervisor_too_slow_tasks",
-        value=json.dumps(too_slow_tasks_dict_list)
+    kwargs["ti"].xcom_push(
+        key="execution_supervisor_too_slow_tasks", value=json.dumps(too_slow_tasks_dict_list)
     )
-    print(f'pushing too fast tasks to xcom {json.dumps(too_fast_tasks_dict_list)}')
-    kwargs['ti'].xcom_push(
-        key="execution_supervisor_too_fast_tasks",
-        value=json.dumps(too_fast_tasks_dict_list)
+    print(f"pushing too fast tasks to xcom {json.dumps(too_fast_tasks_dict_list)}")
+    kwargs["ti"].xcom_push(
+        key="execution_supervisor_too_fast_tasks", value=json.dumps(too_fast_tasks_dict_list)
     )
 
     print("Aight, I'm out.")
@@ -710,9 +729,13 @@ def send_problematic_tasks_email():
     current_ctx = get_current_context()
     task_instance = current_ctx["task_instance"]
     conf = current_ctx["conf"]
-    base_url = conf.get('webserver', 'BASE_URL')
-    too_slow_tasks_str = task_instance.xcom_pull(key="execution_supervisor_too_slow_tasks", default="{}")
-    too_fast_tasks_str = task_instance.xcom_pull(key="execution_supervisor_too_fast_tasks", default="{}")
+    base_url = conf.get("webserver", "BASE_URL")
+    too_slow_tasks_str = task_instance.xcom_pull(
+        key="execution_supervisor_too_slow_tasks", default="{}"
+    )
+    too_fast_tasks_str = task_instance.xcom_pull(
+        key="execution_supervisor_too_fast_tasks", default="{}"
+    )
     too_slow_tasks: List[ProblematicTaskInstanceWithDurations] = []
     too_fast_tasks: List[ProblematicTaskInstanceWithDurations] = []
     too_slow_tasks_raw = json.loads(too_slow_tasks_str)
@@ -730,46 +753,40 @@ def send_problematic_tasks_email():
         send_email(
             recipients="dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com",
             email_message=build_email_body(base_url=base_url, tasks=too_slow_tasks),
-            email_subject=f'🐌 DAG tasks too slow',
+            email_subject=f"🐌 DAG tasks too slo"',
             title="Today in DW's Airflow suboptimal news:",
             subtitle="🐌 Some DAG tasks are too slow",
             task_id_suffix="dags_too_slow",
-            gif_url=TOO_SLOW_GIF
+            gif_url=TOO_SLOW_GIF,
         ).execute(dict())
 
     if len(too_fast_tasks) > 0:
         send_email(
             recipients="dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com",
             email_message=build_email_body(base_url=base_url, tasks=too_fast_tasks),
-            email_subject=f'🤨 DAG tasks suspiciously fast',
+            email_subject=f"🤨 DAG tasks suspiciously fas"',
             title="Today in DW's Airflow suboptimal news:",
             subtitle="🤨 DAG tasks suspiciously fast",
             task_id_suffix="dags_too_fast",
-            gif_url=TOO_FAST_GIF
+            gif_url=TOO_FAST_GIF,
         ).execute(dict())
+
+
 # end section: util methods
 
 
 with DAG(
-        dag_id=config["dag_name"],
-        max_active_runs=1,
-        start_date=datetime.datetime(2023, 10, 25),
-        # only run this in prod
-        schedule_interval=config["dag_schedule_interval"] if config["current_env"] == "prod" else None,
-        default_args={
-            "owner": OWNER,
-            "retries": 0,
-            "retry_delay": datetime.timedelta(minutes=10),
-            "trigger_rule": "none_failed",
-            "email_on_retry": False,
-            "email_on_failure": True,
-            "email": "", # alert_email_recipients,
-        },
+    dag_id=config["dag_name"],
+    max_active_runs=1,
+    start_date=datetime.datetime(2023, 10, 25),
+    # only run this in prod
+    schedule_interval=config["dag_schedule_interval"] if config["current_env"] == "prod" else None,
+    default_args=make_dag_args(owner=OWNER, retries=0),
 ) as dag:
     fetch_too_fast_or_too_slow_tasks = PythonOperator(
         task_id="fetch_too_fast_or_too_slow_tasks",
         python_callable=_fetch_too_fast_or_too_slow_tasks,
-        provide_context=True
+        provide_context=True,
     )
 
     fetch_too_fast_or_too_slow_tasks >> send_problematic_tasks_email()
