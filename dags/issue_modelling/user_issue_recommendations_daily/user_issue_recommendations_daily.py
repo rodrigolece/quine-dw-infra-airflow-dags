@@ -25,8 +25,6 @@ config = get_dag_config_unsafe(__file__)
 
 get_table_num_rows_wcfg = partial(get_table_num_rows, config=config)
 
-alert_email_recipients = config["alert_emails_csv"].split(",")
-
 
 NODES_NUMBER = 1
 PODS_NUMBER = 3
@@ -102,7 +100,7 @@ with airflow.DAG(
     start_date=datetime.datetime(2023, 5, 15),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
-    default_args=make_dag_args(email=alert_email_recipients),
+    default_args=make_dag_args(config=config),
 ) as dag:
     # >> get_table_num_rows("_internal", "source_gql_issue_metadata")
     data_daily_quine_users_pr_dump_nrows = "{{ task_instance.xcom_pull(task_ids='cr_bq_numrows-temp.quine_users_daily_pr_dump_for_inference') }}"

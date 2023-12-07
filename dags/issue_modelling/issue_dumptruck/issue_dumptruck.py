@@ -13,7 +13,7 @@ from airflow_utils.bq_utils import (
     run_sql_delete_internal,
     run_sql_update,
 )
-from airflow_utils.dag_configs import get_dag_config_unsafe
+from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 from airflow_utils.gcp_admin_utils import (
     await_queue_exhaustion,
     create_replicaset,
@@ -23,23 +23,9 @@ from airflow_utils.gcp_admin_utils import (
     resize_pool,
 )
 from airflow_utils.misc import make_sleep_task, store_variable_current_time
-from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config_unsafe(__file__)
-alert_email_recipients = config["alert_emails_csv"].split(",")
 YESTERDAY = datetime.datetime.now() - datetime.timedelta(days=1)
-default_args = {
-    "owner": "ML team",
-    "retries": 1,
-    "retry_delay": datetime.timedelta(minutes=10),
-    "start_date": YESTERDAY,
-    "pre_execute": skip_if_specified,
-    "trigger_rule": "none_failed",
-    "email_on_retry": False,
-    "email_on_failure": True,
-    "email": alert_email_recipients,
-}
-
 
 NODES_NUMBER = 1
 PODS_NUMBER = 1
@@ -144,7 +130,7 @@ with airflow.DAG(
     is_paused_upon_creation=config["dag_is_paused_upon_creation"],
     schedule_interval=None,
     max_active_runs=1,
-    default_args=default_args,
+    default_args=make_dag_args(config=config, start_date=YESTERDAY),
 ) as dag:
     (
         # run_sql_delete_internal_wcfg("es_index_issue_dump", not_found_ok=True)  # TODO

@@ -27,7 +27,6 @@ from airflow_utils.misc import (
 )
 
 config = get_dag_config_unsafe(__file__)
-alert_email_recipients = config["alert_emails_csv"].split(",")
 
 
 NODES_NUMBER = 1
@@ -204,7 +203,7 @@ with airflow.DAG(
     start_date=datetime.datetime(2023, 3, 29),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
-    default_args=make_dag_args(email=alert_email_recipients),
+    default_args=make_dag_args(config=config),
 ) as dag:
     override_with_tables = False
 

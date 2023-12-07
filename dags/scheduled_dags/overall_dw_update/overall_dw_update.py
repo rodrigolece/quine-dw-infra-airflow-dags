@@ -17,12 +17,10 @@ from airflow_utils.bq_utils import (
     run_sql_rename,
     run_sql_update,
 )
-from airflow_utils.dag_configs import get_dag_config_unsafe
+from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 from airflow_utils.misc import run_sub_dag_v2, store_variable_current_time
-from airflow_utils.skip_utils import skip_if_specified
 
 config = get_dag_config_unsafe(__file__)
-alert_email_recipients = config["alert_emails_csv"].split(",")
 
 # AIRFLOW SETUP
 OWNER = "ML team"
@@ -80,16 +78,7 @@ with airflow.DAG(
     start_date=datetime.datetime(2023, 2, 23),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
-    default_args={
-        "owner": OWNER,
-        "retries": 1,
-        "retry_delay": RETRY_DELAY,
-        "pre_execute": skip_if_specified,
-        "trigger_rule": "none_failed",
-        "email_on_retry": True,
-        "email_on_failure": True,
-        "email": alert_email_recipients,
-    },
+    default_args=make_dag_args(config=config, email_on_retry=True),
 ) as dag:
     # run_gha_update = SimpleHttpOperator(
     #     task_id=f"gha_data_update",

@@ -29,7 +29,7 @@ from airflow.decorators import task
 from airflow.models import Variable
 from airflow.operators.python import PythonOperator
 from airflow.utils.session import provide_session
-from airflow_utils.dag_configs import get_dag_config_unsafe
+from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 from airflow_utils.emails import send_email
 from dateutil import parser
 
@@ -42,7 +42,6 @@ from airflow_utils.execution_supervisor import (
 )
 
 config = get_dag_config_unsafe(__file__)
-alert_email_recipients = config["alert_emails_csv"].split(",")
 
 # section: MISC
 PROBLEMATIC_TIS_VAR_NAME = "too_lazy_or_too_speedy_tis"
@@ -782,15 +781,7 @@ with DAG(
     start_date=datetime.datetime(2023, 10, 25),
     # only run this in prod
     schedule_interval=config["dag_schedule_interval"] if config["current_env"] == "prod" else None,
-    default_args={
-        "owner": OWNER,
-        "retries": 0,
-        "retry_delay": datetime.timedelta(minutes=10),
-        "trigger_rule": "none_failed",
-        "email_on_retry": False,
-        "email_on_failure": True,
-        "email": "",  # alert_email_recipients,
-    },
+    default_args=make_dag_args(owner=OWNER, retries=0),
 ) as dag:
     fetch_too_fast_or_too_slow_tasks = PythonOperator(
         task_id="fetch_too_fast_or_too_slow_tasks",

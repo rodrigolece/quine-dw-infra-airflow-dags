@@ -15,7 +15,6 @@ from airflow_utils.misc import CR_PSK, run_sub_dag_v2, store_variable_current_ti
 TR_ALL_SUCCESS = TriggerRule.ALL_SUCCESS
 
 config = get_dag_config_unsafe(__file__)
-alert_email_recipients = config["alert_emails_csv"].split(",")
 
 
 @task(task_id="xcom_daily_flag_from_conf", provide_context=True)
@@ -46,7 +45,7 @@ with airflow.DAG(
     start_date=datetime.datetime(2023, 4, 10),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
-    default_args=make_dag_args(email=alert_email_recipients),
+    default_args=make_dag_args(config=config),
 ) as dag:
     task_groups = {}
 

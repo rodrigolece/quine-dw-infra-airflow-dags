@@ -7,15 +7,13 @@ from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 from airflow_utils.misc import store_variable_current_time
 
 config = get_dag_config_unsafe(__file__)
-alert_email_recipients = config["alert_emails_csv"].split(",")
-
 
 with airflow.DAG(
     config["dag_name"],
     "catchup=False",
     start_date=datetime.datetime(2023, 2, 23),
     schedule_interval=None,
-    default_args=make_dag_args(email=alert_email_recipients),
+    default_args=make_dag_args(config=config),
 ) as dag:
     # pylint: disable=expression-not-assigned
     (
