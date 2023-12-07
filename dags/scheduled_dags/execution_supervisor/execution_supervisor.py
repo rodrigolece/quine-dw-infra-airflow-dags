@@ -753,7 +753,7 @@ def send_problematic_tasks_email():
         send_email(
             recipients="dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com",
             email_message=build_email_body(base_url=base_url, tasks=too_slow_tasks),
-            email_subject=f"🐌 DAG tasks too slo"',
+            email_subject=f"🐌 DAG tasks too slow",
             title="Today in DW's Airflow suboptimal news:",
             subtitle="🐌 Some DAG tasks are too slow",
             task_id_suffix="dags_too_slow",
