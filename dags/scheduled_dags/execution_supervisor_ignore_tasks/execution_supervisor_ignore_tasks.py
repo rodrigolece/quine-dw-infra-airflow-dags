@@ -38,7 +38,7 @@ from airflow import DAG
 from airflow.models import Variable
 from airflow.operators.python import PythonOperator
 
-from airflow_utils.dag_configs import get_dag_config_unsafe
+from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 
 from airflow_utils.execution_supervisor import (
     get_previous_problematic_tasks,
@@ -46,7 +46,6 @@ from airflow_utils.execution_supervisor import (
 )
 
 config = get_dag_config_unsafe(__file__)
-alert_email_recipients = config["alert_emails_csv"].split(",")
 
 PROBLEMATIC_TIS_VAR_NAME = "too_lazy_or_too_speedy_tis"
 OWNER = "ML team"
@@ -57,15 +56,7 @@ with DAG(
     start_date=datetime.datetime(2023, 10, 25),
     # only run this in prod
     schedule_interval=None,
-    default_args={
-        "owner": OWNER,
-        "retries": 0,
-        "retry_delay": datetime.timedelta(minutes=10),
-        "trigger_rule": "none_failed",
-        "email_on_retry": False,
-        "email_on_failure": True,
-        "email": "",  # alert_email_recipients,
-    },
+    default_args=make_dag_args(owner=OWNER, retries=0),
 ) as dag:
 
     def add_ignorable_run_id_and_date_to_ti_storage_dict(

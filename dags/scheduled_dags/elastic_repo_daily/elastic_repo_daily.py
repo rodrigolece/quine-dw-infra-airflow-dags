@@ -21,7 +21,6 @@ from airflow_utils.gcp_admin_utils import (
 from airflow_utils.misc import CR_PSK, make_sleep_task, run_gh_workflow, store_variable_current_time
 
 config = get_dag_config_unsafe(__file__)
-alert_email_recipients = config["alert_emails_csv"].split(",")
 
 
 NODES_NUMBER = 1
@@ -132,7 +131,7 @@ with airflow.DAG(
     start_date=datetime.datetime(2023, 2, 23),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
-    default_args=make_dag_args(email=alert_email_recipients),
+    default_args=make_dag_args(config=config),
 ) as dag:
     (
         read_reingestion_status_from_conf()

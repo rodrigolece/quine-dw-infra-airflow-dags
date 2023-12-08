@@ -16,8 +16,6 @@ from airflow_utils.misc import CR_PSK, make_sleep_task, store_variable_current_t
 
 config = get_dag_config_unsafe(__file__)
 
-alert_email_recipients = config["alert_emails_csv"].split(",")
-
 
 NODES_NUMBER = 2
 PODS_NUMBER = 15
@@ -34,7 +32,7 @@ with airflow.DAG(
     start_date=datetime.datetime(2023, 6, 27),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=2,
-    default_args=make_dag_args(email=alert_email_recipients),
+    default_args=make_dag_args(config=config),
 ) as dag:
     GQL_SCRAPER_TYPE = "gql_repo_dependencies"
     DISPLAY_NAME = GQL_SCRAPER_TYPE.replace("_", "-")
