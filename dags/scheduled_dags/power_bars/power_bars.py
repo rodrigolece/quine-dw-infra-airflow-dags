@@ -2,20 +2,14 @@ import datetime
 
 import airflow
 
-from airflow_utils.bq_utils import (
-    run_sql_update,
-)
+from airflow_utils.bq_utils import run_sql_update
 from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 
 config = get_dag_config_unsafe(__file__)
-alert_email_recipients = config["alert_emails_csv"].split(",")
 
-
-# =======================================================================================
 internal_config = {"dataset": "_internal", "config": config}
 devrank_config = {"dataset": "devrank", "config": config}
 serving_prod_config = {"dataset": "serving_prod", "config": config}
-
 
 with airflow.DAG(
     config["dag_name"],
@@ -24,7 +18,7 @@ with airflow.DAG(
     start_date=datetime.datetime(2023, 12, 8),
     schedule_interval=config["dag_schedule_interval"],
     max_active_runs=1,
-    default_args=make_dag_args(email=alert_email_recipients),
+    default_args=make_dag_args(config=config),
 ) as dag:
     (  # type: ignore
         run_sql_update(query_name="github_programming_commits_by_author_agg", **internal_config)
