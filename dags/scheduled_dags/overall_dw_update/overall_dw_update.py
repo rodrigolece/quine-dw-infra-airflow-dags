@@ -153,9 +153,15 @@ with airflow.DAG(
     with TaskGroup(group_id="commits_post_proc") as taskg:
         (
             run_sql_update(
-                query_name="commits_proc_complete",
+                query_name="commits_proc_lang",
                 dest_table="_internal.commits_proc_lang",
                 source_table="_internal.commits_ingestion_pruned",
+                **internal_config,
+            )
+            >> run_sql_update(
+                query_name="commits_proc_complete",
+                dest_table="_internal.commits_proc_complete",
+                source_table="_internal.commits_proc_lang",
                 **internal_config,
             )
             >> run_sql_insert(query_name="github_commits_by_repo", **detail_config)
@@ -163,6 +169,7 @@ with airflow.DAG(
             >> run_sql_update(query_name="github_commits_daily", **internal_config)
             >> run_sql_update(query_name="github_user_recles_max", **internal_config)
             >> run_sql_update(query_name="github_repository_num_commits", **internal_config)
+            >> run_sql_update(query_name="github_commits_user_features", **internal_config)
             >> run_sql_delete_internal(
                 table_name="last_commits_proc", not_found_ok=True, config=config
             )
