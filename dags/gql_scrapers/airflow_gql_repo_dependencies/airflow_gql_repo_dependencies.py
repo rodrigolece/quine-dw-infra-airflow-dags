@@ -18,7 +18,7 @@ config = get_dag_config_unsafe(__file__)
 
 
 NODES_NUMBER = 2
-PODS_NUMBER = 15
+PODS_NUMBER = 10
 PODS_IMAGE_VERSION = config["pods_image_version"]
 
 
