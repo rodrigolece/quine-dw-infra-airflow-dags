@@ -33,6 +33,7 @@ with airflow.DAG(
             >> run_sql_update(query_name="github2_repo_local_weighted_centrality", **devrank_config)
             >> run_sql_update(query_name="github2_user_local_weighted_centrality", **devrank_config)
             >> run_sql_update(query_name="github2_user_power_bars", **devrank_config)
+            >> run_sql_update(query_name="github2_author_highlights", **devrank_config)
         )
 
         task_groups[taskg.group_id] = taskg
@@ -44,6 +45,7 @@ with airflow.DAG(
             >> run_sql_update(query_name="github_repo_local_weighted_centrality", **devrank_config)
             >> run_sql_update(query_name="github_user_local_weighted_centrality", **devrank_config)
             # >> run_sql_update(query_name="github_user_power_bars", **devrank_config)  # TODO
+            # >> run_sql_update(query_name="github_author_highlights", **devrank_config)
         )
 
         task_groups[taskg.group_id] = taskg
@@ -62,7 +64,6 @@ with airflow.DAG(
         >> run_sql_update(query_name="devrank_finetune_repo_deps_by_lang", **internal_config)
         >> run_sub_dag_v2(
             config["dag_name_devrank"],
-            caller_task_group="run_devrank_subdag",
             trigger_rule=TriggerRule.ALL_SUCCESS,
         )
         >> (task_groups["devrank_temporary_version"], task_groups["devrank_post_processing"])
