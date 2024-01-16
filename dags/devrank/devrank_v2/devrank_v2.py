@@ -21,7 +21,7 @@ NODES_NUMBER = 3
 PODS_NUMBER = 3
 
 
-RS_NAME = "devrank_language_topics"
+RS_NAME = "devrank_v2"
 SOURCE_TABLE_FIRST_PASS = "source_pagination_github2"
 SOURCE_TABLE_SECOND_PASS = "source_pagination_languages"
 
