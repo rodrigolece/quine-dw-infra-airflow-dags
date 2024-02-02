@@ -5,7 +5,7 @@ from airflow.operators.dummy import DummyOperator
 from airflow.utils.task_group import TaskGroup
 from airflow.utils.trigger_rule import TriggerRule
 
-from airflow_utils.bq_utils import run_sql_update
+from airflow_utils.bq_utils import run_sql_insert, run_sql_update
 from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
 from airflow_utils.misc import run_sub_dag_v2
 
@@ -37,16 +37,6 @@ with airflow.DAG(
         )
         task_groups[taskg.group_id] = taskg
 
-    with TaskGroup(group_id="devrank_temporary_version") as taskg:
-        # pylint: disable=expression-not-assigned
-        (
-            run_sql_update(query_name="github2_user_voting_power", **devrank_config)
-            >> run_sql_update(query_name="github2_repo_local_weighted_centrality", **devrank_config)
-            >> run_sql_update(query_name="github2_user_local_weighted_centrality", **devrank_config)
-            >> run_sql_update(query_name="github2_user_power_bars", **devrank_config)
-        )
-        task_groups[taskg.group_id] = taskg
-
     with TaskGroup(group_id="devrank_post_processing") as taskg:
         user_scores = run_sql_update(
             query_name="github_user_local_weighted_centrality", **devrank_config
@@ -64,6 +54,9 @@ with airflow.DAG(
         # pylint: disable=expression-not-assigned
         (
             user_scores
+            >> run_sql_insert(query_name="github_user_centrality_bkp", **devrank_config)
+            # The task above doesn't have to do with power bars but it can run in parallel
+            # to the leaderboard tasks, so this is why we add it here.
             >> run_sql_update(query_name="github_user_power_bars", **devrank_config)
             >> run_sql_update(query_name="github_user_power_bars_main", **serving_prod_config)
             >> power_bars_end
@@ -105,5 +98,5 @@ with airflow.DAG(
         >> run_sql_update(query_name="github_commits_authorship_share2", **internal_config)
         >> task_groups["devrank_prereqs"]
         >> run_sub_dag_v2(config["dag_name_devrank"], trigger_rule=TriggerRule.ALL_SUCCESS)
-        >> (task_groups["devrank_temporary_version"], task_groups["devrank_post_processing"])
+        >> task_groups["devrank_post_processing"]
     )
