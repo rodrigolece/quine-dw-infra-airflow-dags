@@ -233,7 +233,12 @@ with airflow.DAG(
         >> task_groups["current_dataset"]
         >> [
             run_sub_dag_v2(config["dag_name_i12_lang_id"]),
-            run_sub_dag_v2(config["dag_name_devrank_bonuses"], conf={"is_daily": True}, sync=False),
+            (
+                run_sub_dag_v2(config["dag_name_devrank_daily"], sync=False)
+                >> run_sub_dag_v2(
+                    config["dag_name_devrank_bonuses"], conf={"is_daily": True}, sync=False
+                )  # TODO: sunset DevRank v1
+            ),
         ]
         >> task_groups["serving_prod_dataset"]
         >> task_groups["misc_dataset"]
