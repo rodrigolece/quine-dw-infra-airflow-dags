@@ -243,7 +243,7 @@ with airflow.DAG(
     # Finally, trigger DevRank's master DAG and Power Bar updates asynchronously
     (
         task_groups["bq_final"]
-        >> run_sub_dag_v2(config["dag_name_devrank_bonuses"], conf={"is_daily": False}, sync=False)
+        # >> run_sub_dag_v2(config["dag_name_devrank_bonuses"], conf={"is_daily": False}, sync=False)
         >> run_sub_dag_v2(config["dag_name_power_bars"], sync=False)
         >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
     )  # type: ignore
