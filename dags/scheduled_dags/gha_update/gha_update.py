@@ -231,15 +231,7 @@ with airflow.DAG(
         >> get_values_from_conf()
         >> task_groups["detail_dataset"]
         >> task_groups["current_dataset"]
-        >> [
-            run_sub_dag_v2(config["dag_name_i12_lang_id"]),
-            (
-                run_sub_dag_v2(config["dag_name_devrank_daily"], sync=False)
-                >> run_sub_dag_v2(
-                    config["dag_name_devrank_bonuses"], conf={"is_daily": True}, sync=False
-                )  # TODO: sunset DevRank v1
-            ),
-        ]
+        >> run_sub_dag_v2(config["dag_name_i12_lang_id"])
         >> task_groups["serving_prod_dataset"]
         >> task_groups["misc_dataset"]
         >> task_groups["monitoring_dataset"]
@@ -249,4 +241,13 @@ with airflow.DAG(
             run_sub_dag_v2(config["dag_name_gql_repo_metadata"], sync=False),
         ]
         >> store_variable_current_time(f"finished_dag_{config['dag_name']}")
+    )  # type: ignore
+
+    # pylint: disable=expression-not-assigned
+    (
+        task_groups["current_dataset"]
+        >> run_sub_dag_v2(config["dag_name_devrank_daily"], sync=False)
+        >> run_sub_dag_v2(
+            config["dag_name_devrank_bonuses"], conf={"is_daily": True}, sync=False
+        )  # TODO: sunset DevRank v1
     )  # type: ignore
