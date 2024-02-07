@@ -138,6 +138,10 @@ with airflow.DAG(
         >> make_sleep_task(60, doc_md="wait for user to check reingestion status is correct.")
         >> run_sql_update_wcfg(
             "_internal",
+            "es_repo_easy_score",
+        )
+        >> run_sql_update_wcfg(
+            "_internal",
             "es_index_repo_dump",
             reingestion="{{ var.value.elastic_repo_reingestion }}",
         )
