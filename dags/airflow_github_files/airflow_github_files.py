@@ -30,7 +30,7 @@ with airflow.DAG(
     default_args=make_dag_args(config=config, start_date=YESTERDAY),
 ) as dag:
     RS_NAME = "gql_github_files"
-    SOURCE_DATASET = "_internal"
+    SOURCE_DATASET = "sandbox"
     SOURCE_TABLE = "source_github_files"
     SOURCE_TABLE_ID = ".".join((SOURCE_DATASET, SOURCE_TABLE))
     TOPIC_ID = config["queue_topic_id"]
@@ -80,9 +80,7 @@ with airflow.DAG(
 
     # pylint: disable=expression-not-assigned
     (
-        run_sql_delete_internal(SOURCE_TABLE, not_found_ok=True, config=config)
-        >> run_sql_update(SOURCE_DATASET, SOURCE_TABLE, config=config)
-        >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
+        resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> make_sleep_task(num_seconds=30)
         >> get_table_num_rows(SOURCE_DATASET, SOURCE_TABLE, config=config)
         >> populate_queue
