@@ -29,7 +29,7 @@ with airflow.DAG(
     schedule_interval=None,
     default_args=make_dag_args(config=config, start_date=YESTERDAY),
 ) as dag:
-    RS_NAME = "github_files"
+    RS_NAME = "gql_github_files"
     SOURCE_DATASET = "_internal"
     SOURCE_TABLE = "source_github_files"
     SOURCE_TABLE_ID = ".".join((SOURCE_DATASET, SOURCE_TABLE))

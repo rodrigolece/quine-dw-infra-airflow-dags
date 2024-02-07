@@ -14,8 +14,8 @@ envs:
     cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_dev_dw_sql_admin_token"
-    node_pool: "env-dev-pool-github-files"
     pods_image_version: latest
+    node_pool: "env-dev-pool-github-files"
     queue_sub_id: "env-dev-github-files-sub"
     queue_topic_id: "env-dev-github-files"
     alert_emails_csv: lukas@quine.sh
@@ -25,8 +25,8 @@ envs:
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
     cloudrun_dw_sql_token_key_name: "env_prod_dw_sql_admin_token"
-    node_pool: "env-prod-pool-github-files"
     pods_image_version: latest
+    node_pool: "env-prod-pool-github-files"
     queue_sub_id: "env-prod-github-files-sub"
     queue_topic_id: "env-prod-github-files"
     alert_emails_csv: lukas@quine.sh,tudor@quine.sh,alex@quine.sh,rodrigo.leal@quine.sh,dw-suboptimal-news-aaaajf2ppypwkq4lgvdnyzprbu@quine-sh.slack.com
