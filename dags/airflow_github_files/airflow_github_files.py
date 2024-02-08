@@ -49,7 +49,7 @@ with airflow.DAG(
             "psk": CR_PSK,
             "source_table": SOURCE_TABLE_ID,
             "num_repos": xcom_source_nrows,
-            "repos_per_message": 64,
+            "repos_per_message": 30,
         },
         config=config,
     )
