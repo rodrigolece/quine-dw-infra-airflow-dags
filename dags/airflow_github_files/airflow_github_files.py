@@ -10,6 +10,7 @@ from airflow_utils.gcp_admin_utils import (
     delete_replicaset,
     populate_queue_generic,
     resize_pool,
+    purge_queue_for_job,
 )
 from airflow_utils.misc import CR_PSK, make_sleep_task, store_variable_current_time
 
@@ -80,7 +81,8 @@ with airflow.DAG(
 
     # pylint: disable=expression-not-assigned
     (
-        resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
+        purge_queue_for_job(job_type=RS_NAME, config=config)
+        >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> make_sleep_task(num_seconds=30)
         >> get_table_num_rows(SOURCE_DATASET, SOURCE_TABLE, config=config)
         >> populate_queue
