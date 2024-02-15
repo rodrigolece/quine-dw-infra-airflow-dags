@@ -105,15 +105,27 @@ with airflow.DAG(
             table_name=SOURCE_TABLE,
             not_found_ok=True,
             config=config,
-            skip_task=Variable.get("alternate_source"),
+            skip_task=Variable.get("alternate_source", False),
         )
-        >> run_sql_update(SOURCE_DATASET, SOURCE_TABLE, config=config, skip_task=Variable.get("alternate_source"))
+        >> run_sql_update(
+            dataset=SOURCE_DATASET,
+            query_name=SOURCE_TABLE,
+            config=config,
+            skip_task=Variable.get("alternate_source", False),
+        )
 
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> make_sleep_task(num_seconds=30)
 
-        >> get_table_num_rows(Variable.get("dataset"), Variable.get("table"), config=config)
-        >> _populate_queue_task(Variable.get("dataset"), Variable.get("table"))
+        >> get_table_num_rows(
+            Variable.get("dataset", SOURCE_DATASET),
+            Variable.get("table", SOURCE_TABLE),
+            config=config,
+        )
+        >> _populate_queue_task(
+            Variable.get("dataset", SOURCE_DATASET),
+            Variable.get("table", SOURCE_TABLE),
+        )
 
         >> create_rs
         >> make_sleep_task(
