@@ -6,6 +6,7 @@ from typing import Dict, Optional, Union
 from airflow.models import Variable
 from airflow.providers.http.operators.http import SimpleHttpOperator
 from airflow.utils.trigger_rule import TriggerRule
+from airflow.exceptions import AirflowSkipException
 
 from airflow_utils.bash_http_operator import BashHttpOperator
 from airflow_utils.misc import CR_PSK
@@ -15,12 +16,19 @@ TYPE_TR_RULE = Union[TriggerRule, str]
 
 
 def run_sql_delete_internal(
-    table_name: str, not_found_ok: bool, config: Dict, trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED
+    table_name: str,
+    not_found_ok: bool,
+    config: Dict,
+    trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
+    skip_task: bool = False,
 ) -> SimpleHttpOperator:
     """
     Delete table `table_name` via `dw-infra-bigquery-ops`. Will throw an error if table not found
     if `not_found_ok=False`.
     """
+    if skip_task is True:
+        raise AirflowSkipException()
+
     return SimpleHttpOperator(
         task_id=f"cr_bq_delete_{table_name}",
         doc_md=f"Delete the table _internal.{table_name} from BQ",
@@ -41,12 +49,16 @@ def _run_sql_script(
     query_name: str,
     config: Dict,
     trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
+    skip_task: bool = False,
     **kwargs,
 ):
     """
     Main function for creating the HttpOperator required for a dw-bigquery-ops script call. See
     upstream functions for more details.
     """
+    if skip_task is True:
+        raise AirflowSkipException()
+
     script_type = script_type.lower()
     task_type = "run" if script_type == "update" else script_type
     uid = kwargs.pop("uid", "")
