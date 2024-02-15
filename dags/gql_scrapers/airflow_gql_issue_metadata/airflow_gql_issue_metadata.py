@@ -45,11 +45,11 @@ with airflow.DAG(
             dataset, table = conf["alternate_source"].split(".", maxsplit=1)
             Variable.set("dataset", dataset)
             Variable.set("table", table)
-            Variable.set("alternate_source", True)
+            Variable.set("alternate", "y")
         else:
             Variable.set("dataset", SOURCE_DATASET)
             Variable.set("table", SOURCE_TABLE)
-            Variable.set("alternate_source", False)
+            Variable.set("alternate", "n")
 
 
     # LARGER TASK SPECS
@@ -105,13 +105,13 @@ with airflow.DAG(
             table_name=SOURCE_TABLE,
             not_found_ok=True,
             config=config,
-            skip_task=bool(Variable.get("alternate_source", False)),
+            skip_task=bool(Variable.get("alternate", "n") == "y"),
         )
         >> run_sql_update(
             dataset=SOURCE_DATASET,
             query_name=SOURCE_TABLE,
             config=config,
-            skip_task=bool(Variable.get("alternate_source", False)),
+            skip_task=bool(Variable.get("alternate", "n") == "y"),
         )
 
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
