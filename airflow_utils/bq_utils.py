@@ -6,7 +6,7 @@ from typing import Dict, Optional, Union
 from airflow.models import Variable
 from airflow.providers.http.operators.http import SimpleHttpOperator
 from airflow.utils.trigger_rule import TriggerRule
-from airflow.exceptions import AirflowSkipException
+from airflow.operators.empty import EmptyOperator
 
 from airflow_utils.bash_http_operator import BashHttpOperator
 from airflow_utils.misc import CR_PSK
@@ -21,13 +21,13 @@ def run_sql_delete_internal(
     config: Dict,
     trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
     skip_task: bool = False,
-) -> SimpleHttpOperator:
+) -> SimpleHttpOperator | EmptyOperator:
     """
     Delete table `table_name` via `dw-infra-bigquery-ops`. Will throw an error if table not found
     if `not_found_ok=False`.
     """
     if skip_task is True:
-        raise AirflowSkipException()
+        return EmptyOperator(task_id="cr_bq_delete--skipped")
 
     return SimpleHttpOperator(
         task_id=f"cr_bq_delete_{table_name}",
@@ -51,17 +51,18 @@ def _run_sql_script(
     trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
     skip_task: bool = False,
     **kwargs,
-):
+) -> BashHttpOperator | EmptyOperator:
     """
     Main function for creating the HttpOperator required for a dw-bigquery-ops script call. See
     upstream functions for more details.
     """
-    if skip_task is True:
-        raise AirflowSkipException()
-
     script_type = script_type.lower()
     task_type = "run" if script_type == "update" else script_type
     uid = kwargs.pop("uid", "")
+
+    if skip_task is True:
+        return EmptyOperator(task_id=f"cr_{task_type}_sql_{dataset}--{query_name}{uid}--skipped")
+
 
     return BashHttpOperator(
         task_id=f"cr_{task_type}_sql_{dataset}--{query_name}{uid}",
@@ -88,7 +89,7 @@ def run_sql_update(
     config: Dict,
     trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
     **kwargs,
-) -> BashHttpOperator:
+) -> BashHttpOperator | EmptyOperator:
     """
     Run query from `dw-infra-bigquery-ops` specified in the file `{dataset}/update/{query_name}`.
     `num_days_prior` is a standard argument to many of these queries; can be ignored if not used.
@@ -104,7 +105,7 @@ def run_sql_insert(
     config: Dict,
     trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
     **kwargs,
-) -> BashHttpOperator:
+) -> BashHttpOperator | EmptyOperator:
     """
     Run query from `dw-infra-bigquery-ops` specified in the file `{dataset}/insert/{query_name}`.
     The only essential difference from `run_sql_update` is that the file resides in the `insert`
@@ -119,7 +120,7 @@ def run_sql_proc(
     config: Dict,
     trigger_rule: TYPE_TR_RULE = TR_NONE_FAILED,
     **kwargs,
-) -> BashHttpOperator:
+) -> BashHttpOperator | EmptyOperator:
     """
     Run query from `dw-infra-bigquery-ops` specified in the file `{dataset}/proc/{query_name}`.
     """
