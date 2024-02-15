@@ -1,6 +1,8 @@
 import datetime
 
 import airflow
+from airflow.decorators import task
+from airflow.models import Variable
 
 from airflow_utils.bq_utils import get_table_num_rows, run_sql_update, run_sql_delete_internal
 from airflow_utils.dag_configs import get_dag_config_unsafe, make_dag_args
@@ -35,24 +37,40 @@ with airflow.DAG(
     SOURCE_TABLE_ID = ".".join((SOURCE_DATASET, SOURCE_TABLE))
     TOPIC_ID = config["queue_topic_id"]
 
-    # XCOM
-    xcom_source_nrows = (
-        f"{{{{ task_instance.xcom_pull(task_ids='cr_bq_numrows-{SOURCE_TABLE_ID}') }}}}"
-    )
+
+    @task(task_id=f"get_source", provide_context=True)
+    def read_source_from_conf(**context):
+        conf = context["dag_run"].conf or {}
+        if "alternate_source" in conf:
+            dataset, table = conf["alternate_source"].split(".", maxsplit=1)
+            Variable.set("dataset", dataset)
+            Variable.set("table", table)
+            Variable.set("alternate_source", True)
+        else:
+            Variable.set("dataset", SOURCE_DATASET)
+            Variable.set("table", SOURCE_TABLE)
+            Variable.set("alternate_source", False)
+
 
     # LARGER TASK SPECS
 
-    populate_queue = populate_queue_generic(
-        topic_id=TOPIC_ID,
-        endpoint=f"/populate-paginated-repos-queue/gql-scraper/{TOPIC_ID}",
-        params={
-            "psk": CR_PSK,
-            "source_table": SOURCE_TABLE_ID,
-            "num_repos": xcom_source_nrows,
-            "repos_per_message": 64,
-        },
-        config=config,
-    )
+    def _populate_queue_task(dataset: str, table: str):
+        xcom_source_nrows = (
+            f"{{{{ task_instance.xcom_pull(task_ids='cr_bq_numrows-{dataset}.{table}') }}}}"
+        )
+
+        return populate_queue_generic(
+            topic_id=TOPIC_ID,
+            endpoint=f"/populate-paginated-repos-queue/gql-scraper/{TOPIC_ID}",
+            params={
+                "psk": CR_PSK,
+                "source_table": f"{dataset}.{table}",
+                "num_repos": xcom_source_nrows,
+                "repos_per_message": 64,
+            },
+            config=config,
+        )
+
 
     await_queue = await_queue_exhaustion(
         subscription_id=config["queue_sub_id"],
@@ -80,12 +98,23 @@ with airflow.DAG(
 
     # pylint: disable=expression-not-assigned
     (
-        run_sql_delete_internal(SOURCE_TABLE, not_found_ok=True, config=config)
-        >> run_sql_update(SOURCE_DATASET, SOURCE_TABLE, config=config)
+        read_source_from_conf()
+
+        # will be skipped if an alternate source table is provided
+        >> run_sql_delete_internal(
+            table_name=SOURCE_TABLE,
+            not_found_ok=True,
+            config=config,
+            skip_task=Variable.get("alternate_source"),
+        )
+        >> run_sql_update(SOURCE_DATASET, SOURCE_TABLE, config=config, skip_task=Variable.get("alternate_source"))
+
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
         >> make_sleep_task(num_seconds=30)
-        >> get_table_num_rows(SOURCE_DATASET, SOURCE_TABLE, config=config)
-        >> populate_queue
+
+        >> get_table_num_rows(Variable.get("dataset"), Variable.get("table"), config=config)
+        >> _populate_queue_task(Variable.get("dataset"), Variable.get("table"))
+
         >> create_rs
         >> make_sleep_task(
             num_seconds=300
