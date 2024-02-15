@@ -105,13 +105,13 @@ with airflow.DAG(
             table_name=SOURCE_TABLE,
             not_found_ok=True,
             config=config,
-            skip_task=Variable.get("alternate_source", False),
+            skip_task=bool(Variable.get("alternate_source", False)),
         )
         >> run_sql_update(
             dataset=SOURCE_DATASET,
             query_name=SOURCE_TABLE,
             config=config,
-            skip_task=Variable.get("alternate_source", False),
+            skip_task=bool(Variable.get("alternate_source", False)),
         )
 
         >> resize_pool("up", config["node_pool"], to_size=NODES_NUMBER, config=config)
