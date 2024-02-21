@@ -18,8 +18,8 @@ config = get_dag_config_unsafe(__file__)
 YESTERDAY = datetime.datetime.now() - datetime.timedelta(days=1)
 
 
-NODES_NUMBER = 1
-PODS_NUMBER = 4
+NODES_NUMBER = 3
+PODS_NUMBER = 6
 PODS_IMAGE_VERSION = config["pods_image_version"]
 
 
@@ -67,7 +67,7 @@ with airflow.DAG(
         display_name=RS_NAME,
         endpoint=f"/gql-scraper-replicaset/create/{RS_NAME}",
         num_pods=PODS_NUMBER,
-        image_label=config["pods_image_version"],
+        image_label=PODS_IMAGE_VERSION,
         config=config,
     )
 
