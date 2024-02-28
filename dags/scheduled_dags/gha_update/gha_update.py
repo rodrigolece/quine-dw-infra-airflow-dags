@@ -176,6 +176,8 @@ with airflow.DAG(
             >> run_sql_update(query_name="github_repository", **kwargs)
             >> run_sql_update(query_name="github_repository_jsonify", **kwargs)
             >> run_sql_update(query_name="library_usage_quine_users", **kwargs)
+            >> run_sql_update(query_name="github_user_stats", **kwargs)
+            >> run_sql_update(query_name="github_user_stats_quine_only", **kwargs)
             >> run_sql_update(query_name="github_organization_stats", **kwargs)
         )  # type: ignore
         task_groups[taskg.group_id] = taskg
