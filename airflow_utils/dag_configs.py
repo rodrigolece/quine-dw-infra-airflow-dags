@@ -1,8 +1,11 @@
 import yaml
 import os
 import datetime
+import inspect
 from typing import Dict, Optional
 
+
+import airflow
 from airflow_utils.skip_utils import skip_if_specified
 
 
@@ -37,6 +40,26 @@ def make_dag_args(**kwargs):
     """
     Make standard DAG default args that are used in almost every DAG
     """
+
+    def _process_config_var(config: Dict):
+        """Special variable corresponding to contents of config.yml"""
+        if "alert_emails_csv" in config:
+            assert (
+                "email" not in config
+            ), "Cannot have both 'email' and 'alert_emails_csv' in config"
+            config["email"] = config.pop("alert_emails_csv").split(",")
+        config = {
+            key[4:] if key.startswith("dag_") else key: value for key, value in config.items()
+        }  # config.yml DAG keys are prefixed with "dag_"
+        return config
+
+    if "config" in kwargs:
+        config = _process_config_var(kwargs.pop("config"))
+        kwargs.update(config)
+
+    allowed_keys = set(inspect.signature(airflow.DAG).parameters.keys())
+    arg_overrides = {key: value for key, value in kwargs.items() if key in allowed_keys}
+
     args = {
         "owner": "ML team",
         "retries": 1,
@@ -47,5 +70,5 @@ def make_dag_args(**kwargs):
         "email_on_failure": True,
         "email": "",
     }
-    args.update(kwargs)
+    args.update(arg_overrides)
     return args
