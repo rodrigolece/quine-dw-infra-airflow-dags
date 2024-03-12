@@ -1,3 +1,4 @@
+import copy
 import yaml
 import os
 import datetime
@@ -43,6 +44,7 @@ def make_dag_args(**kwargs):
 
     def _process_config_var(config: Dict):
         """Special variable corresponding to contents of config.yml"""
+        config = copy.deepcopy(config)
         if "alert_emails_csv" in config:
             assert (
                 "email" not in config
