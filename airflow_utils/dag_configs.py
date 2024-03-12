@@ -57,9 +57,6 @@ def make_dag_args(**kwargs):
         config = _process_config_var(kwargs.pop("config"))
         kwargs.update(config)
 
-    allowed_keys = set(inspect.signature(airflow.DAG).parameters.keys())
-    arg_overrides = {key: value for key, value in kwargs.items() if key in allowed_keys}
-
     args = {
         "owner": "ML team",
         "retries": 1,
@@ -70,5 +67,10 @@ def make_dag_args(**kwargs):
         "email_on_failure": True,
         "email": "",
     }
+
+    allowed_keys = set(inspect.signature(airflow.DAG).parameters.keys())
+    allowed_keys |= set(args.keys())
+    arg_overrides = {key: value for key, value in kwargs.items() if key in allowed_keys}
+
     args.update(arg_overrides)
     return args
