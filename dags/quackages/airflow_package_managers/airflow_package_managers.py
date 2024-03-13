@@ -27,7 +27,7 @@ with airflow.DAG(
     config["dag_name"],
     "catchup=False",
     is_paused_upon_creation=config["dag_is_paused_upon_creation"],
-    schedule_interval=None,
+    schedule_interval=config["dag_schedule_interval"],
     default_args=make_dag_args(config=config, start_date=YESTERDAY),
 ) as dag:
     RS_NAME = "gql_package_managers"
