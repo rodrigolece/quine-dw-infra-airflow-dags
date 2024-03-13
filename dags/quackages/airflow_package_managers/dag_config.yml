@@ -22,6 +22,7 @@ envs:
     alert_emails_csv: lukas@quine.sh
   prod:
     dag_is_paused_upon_creation: True
+    dag_schedule_interval: null
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_prod_dw_admin_token"
