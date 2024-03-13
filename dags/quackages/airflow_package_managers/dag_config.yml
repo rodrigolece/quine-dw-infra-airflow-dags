@@ -10,6 +10,7 @@ dag_name: "subtask_package_managers"
 envs:
   dev:
     dag_is_paused_upon_creation: True
+    dag_schedule_interval: "0 2 * * *"
     cloudrun_dw_admin_http_conn_id: "env_dev_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_dev_cloudrun_dw_sql"
     cloudrun_dw_admin_token_key_name: "env_dev_dw_admin_token"
