@@ -52,11 +52,11 @@ def get_values_from_conf(**context):
         if day_of_week not in (0, 3):
             is_daily, num_days_prior = True, 1
         else:
-            is_daily, num_days_prior = False, 6
+            is_daily, num_days_prior = False, 9
 
     else:
         is_daily = conf["is_daily"]
-        num_days_prior = 1 if is_daily else 6
+        num_days_prior = 1 if is_daily else 9
 
     if "num_days_prior" in conf:
         num_days_prior = conf["num_days_prior"]
