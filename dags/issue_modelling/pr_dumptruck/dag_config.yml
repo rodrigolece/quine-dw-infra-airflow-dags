@@ -26,7 +26,7 @@ envs:
   prod:
     dag_is_paused_upon_creation: True
     dag_catchup: True
-    dag_schedule_interval: "0 8 * * 1,2,3,4,5,6,7"
+    dag_schedule_interval: null
     cloudrun_dw_admin_http_conn_id: "env_prod_cloudrun_dw_admin"
     cloudrun_dw_sql_http_conn_id: "env_prod_cloudrun_dw_sql"
     cloudrun_dw_gcsutil_http_conn_id: "dw-gcs-util"
